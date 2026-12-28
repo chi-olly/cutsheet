@@ -19,7 +19,7 @@ label,legend{font-weight:600}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 22px;border:0;background:var(--key);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
 .btn:hover{background:#3b3e40}.btn.second{background:var(--soft);color:var(--ink)}.btn.second:hover{background:var(--line)}.btn:disabled{opacity:.65;cursor:progress}
 .link{display:inline-block;background:none;border:0;padding:12px 4px;color:var(--key);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.link.red{color:var(--red)}
-.hint{color:var(--mute);font-size:.94rem}.err{color:var(--red);font-weight:700}.err:empty,.hint:empty{display:none}
+.hint{color:var(--mute);font-size:.94rem}.hint a{color:var(--key)}.err{color:var(--red);font-weight:700}.err:empty,.hint:empty{display:none}
 .risk{background:var(--tapelight);padding:12px 14px;}
 .field{margin:20px 0}.field>label{display:block;margin-bottom:6px}
 details summary{cursor:pointer;color:var(--key);padding:10px 0;text-decoration:underline;text-underline-offset:3px}
@@ -38,7 +38,7 @@ body:not(.client)>main{max-width:1212px;margin:auto;padding:36px 16px 96px}
 fieldset{border:0;padding:0;margin:20px 0}legend{padding:0;margin-bottom:8px}
 .opts,.chips{display:flex;flex-wrap:wrap;gap:8px}.opts label,.chips label{position:relative;font-weight:400;cursor:pointer}.opts input,.chips input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .opts span,.chips span{display:block;padding:9px 14px;border:1.5px solid var(--line);}.opts input:hover+span,.chips input:hover+span{border-color:var(--key)}.opts input:checked+span,.chips input:checked+span{background:var(--key);border-color:var(--key);color:#fff}.opts input:focus-visible+span,.chips input:focus-visible+span{outline:3px solid var(--key);outline-offset:2px}
-.tick{display:flex;gap:12px;align-items:center;margin:20px 0;font-weight:400}.tick input{width:24px;height:24px;accent-color:var(--key)}
+.tick{display:flex;gap:12px;align-items:center;margin:20px 0;font-weight:400}.tick input{flex:none;width:24px;height:24px;accent-color:var(--key)}
 .fig{display:block;width:100%;max-height:430px}.fig .body{fill:var(--soft);stroke:var(--key);stroke-width:1.5}.fig .mark{stroke:var(--key);stroke-width:2.5}.fig .flag{stroke:var(--tape);stroke-width:6;paint-order:stroke}.fig .hot{stroke:var(--red);stroke-width:6}
 .send{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}.need{columns:2;padding-left:1.2em;margin:0 0 12px}.more{margin-top:40px;border-top:1px solid var(--line);padding-top:8px}
 .notes{padding-left:1.2em;color:var(--mute)}
@@ -85,4 +85,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:600}.pl
 .styles .hang{display:block;padding:0;border:0;background:none;text-align:left;cursor:pointer}.styles .hang img,.styles .hang .fig{width:88%;height:270px;margin:-4px auto 0;object-fit:cover;background:var(--soft)}.styles .hang .fig{padding:14px 0;max-height:none}
 .styles .hang b{display:block;margin:14px 6% 0;font-size:1.1rem;overflow-wrap:anywhere}.styles .hang:hover b{text-decoration:underline;text-underline-offset:4px}.styles .link{align-self:flex-start;margin-left:6%;padding-left:0}.head>div:first-child:not(.seg){flex:1}
 @media(prefers-reduced-motion:no-preference){.styles .hang{transform-origin:50% 16px;transition:transform .35s cubic-bezier(.3,1.6,.5,1)}.styles .hang:hover{transform:rotate(-1.6deg)}}
+/* try-on */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px}.slot{position:relative;display:block;cursor:pointer;font-weight:400}.slot input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;cursor:pointer}.slot:focus-within{outline:3px solid var(--key);outline-offset:3px}.slot img,.blank{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--soft)}.blank{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px}.blank span{color:var(--mute);font-size:.94rem;line-height:1.35}.cap{display:block;padding:8px 0;text-decoration:underline;text-underline-offset:3px}
+.try>div>.btn{width:100%}.try h2{margin-top:24px}.result{scroll-margin-top:12px;margin-top:18px}.result img{width:100%}.steps{padding-left:1.4em;margin:12px 0}.steps li{padding:6px 0 6px 6px}.steps li::marker{font-weight:700}.steps .btn{width:100%}
 @media print{body>*:not(main),main>*:not(.paper){display:none!important}main{padding:0!important}.paper{display:block}}

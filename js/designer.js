@@ -5,6 +5,7 @@ import { check, NOTES, SIM_ERROR } from "./confidence.js";
 import { requestLink, readResult, normalPhone } from "./link.js";
 import { figure } from "./figure.js";
 import { home } from "./home.js";
+import { hasKey, saveKey, dropKey, tryOn, sideBySide, instruction } from "./tryon.js";
 
 const app = $("#app"), page = (...k) => { app.replaceChildren(...k.flat(9).filter(Boolean)); };
 const unit = () => setting.get("unit", "in"), base = () => location.href.split("#")[0];
@@ -152,7 +153,43 @@ function save_file(name, data, type) { const a = el("a", { href: URL.createObjec
 const hanger = () => el("svg.hook", { viewBox: "0 0 230 96", "aria-hidden": "true", fill: "none", stroke: "#0e0f10", "stroke-width": 3, "stroke-linecap": "round" }, el("path", { d: "M115 48V38c0-6 9-8 9-17a10 10 0 0 0-20-1" }), el("path", { d: "M22 78L108 50q7-3 14 0L208 78", "stroke-width": 7, "stroke-linejoin": "round" }), el("path", { d: "M40 74v20M190 74v20", "stroke-width": 9, "stroke-linecap": "butt" }));
 async function styles() {
   const s = (await all("styles")).sort((a, b) => b.created - a.created);
-  page(el("div.head", {}, el("div", {}, el("h1", {}, "Styles"), s.length ? el("p", {}, "Tap one to start a new client with it.") : null), el("a.btn", { href: "#new" }, "New client")), s.length ? el("div.rail", {}, el("ul.styles", {}, s.map((x) => el("li", {}, el("button.hang", { type: "button", onclick: () => create(x.id) }, hanger(), x.photo ? el("img", { src: x.photo, alt: "" }) : figure("front"), el("b", {}, x.style)), danger("Delete style", "Tap again to delete", async () => { await remove("styles", x.id); styles(); }))))) : [el("div.rail", {}, el("ul.styles", { "aria-hidden": "true" }, el("li", {}, hanger()))), el("p", {}, "Nothing on the rail yet. When you create a client, tick “Save this style for next time” and it will hang here.")]);
+  page(el("div.head", {}, el("div", {}, el("h1", {}, "Styles"), s.length ? el("p", {}, "Tap one to try it on someone.") : null), el("a.btn", { href: "#add" }, "Add a style")), s.length ? el("div.rail", {}, el("ul.styles", {}, s.map((x) => el("li", {}, el("button.hang", { type: "button", onclick: () => go("#try-" + x.id) }, hanger(), x.photo ? el("img", { src: x.photo, alt: "" }) : figure("front"), el("b", {}, x.style)), danger("Delete style", "Tap again to delete", async () => { await remove("styles", x.id); styles(); }))))) : [el("div.rail", {}, el("ul.styles", { "aria-hidden": "true" }, el("li", {}, hanger()))), el("p", {}, "Nothing on the rail yet. Add a style with its picture, then see it on a client before you cut.")]);
+}
+
+async function addStyle() {
+  const ed = editor({}), err = el("p.err", { role: "alert" });
+  page(el("form.narrow", { onsubmit: async (e) => { e.preventDefault(); err.textContent = "";
+    if (!ed.s.style.trim()) { err.textContent = "Enter the style, for example “senator” or “off-shoulder gown”."; $("#style").focus(); return; }
+    if (!ed.s.photo) { err.textContent = "Add a picture of the style. Try-on copies the garment from it."; return; }
+    if (!ed.ready()) return;
+    const x = { id: newId(), style: ed.s.style.trim(), photo: ed.s.photo, features: ed.s.features, extra: [...ed.s.extra], dropped: [...ed.s.dropped], cut: setting.get("cut", "w"), created: Date.now() };
+    try { await put("styles", x); } catch { err.textContent = "This browser would not save the style. Turn off private browsing or free some space, then try again."; return; }
+    toast("Style added."); go("#styles"); } }, el("h1", {}, "Add a style"), ed.node, err, el("div.dock", {}, el("button.btn", {}, "Add to the rail"))));
+}
+
+// ---------- try-on ----------
+// The person's photo and the result stay in memory only, and are gone when this page is left.
+async function tryPage(id) {
+  const x = await get("styles", id); if (!x) return page(el("section.narrow", {}, el("h1", {}, "That style isn't on this device"), el("a.btn", { href: "#styles" }, "See styles")));
+  let person = "", out = null, url = ""; const err = el("p.err", { role: "alert" }), ok = el("input", { type: "checkbox", id: "agree" }), result = el("div.result", { role: "status" }), duo = el("div.duo"), act = el("div");
+  const pick = (what, set) => { const f = el("input", { type: "file", accept: "image/*", "aria-label": what, onchange: async () => { if (!f.files[0]) return; try { await set(await shrink(f.files[0])); err.textContent = ""; draw(); } catch { err.textContent = "That picture could not be opened. Use a JPEG or PNG."; } } }); return f; };
+  const slot = (src, title, hint, set) => el("label.slot", {}, src ? el("img", { src, alt: title }) : el("span.blank", {}, el("b", {}, title), el("span", {}, hint)), el("span.cap", {}, src ? "Change" : "Choose a photo"), pick(title, set));
+  const draw = () => duo.replaceChildren(slot(person, "The person", "Head to toe, facing the camera, in fitted clothes", (p) => { person = p; }), slot(x.photo, "The style", "One clear picture of the garment", async (p) => { x.photo = p; await put("styles", x); }));
+  const fine = () => { err.textContent = !person ? "Choose a photo of the person first." : !x.photo ? "Add a picture of the style first." : !ok.checked ? "Tick the box to confirm they agreed." : ""; return !err.textContent; };
+  const name = `${x.style.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 60) || "style"}.jpg`;
+  const give = async (b, file, text) => { const f = new File([b], file, { type: "image/jpeg" }); if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f], ...(text ? { text } : {}) }); return; } catch (e) { if (e.name === "AbortError") return; } } save_file(file, b, "image/jpeg"); toast("Picture saved to this device."); };
+  const make = el("button.btn", { type: "button", onclick: async () => {
+    if (!fine()) return; make.disabled = true; make.textContent = "Making the picture…"; result.replaceChildren(el("p.hint", {}, "This can take up to a minute. Keep this page open."));
+    try { out = await tryOn(person, x.photo, x.style); if (!result.isConnected) return; URL.revokeObjectURL(url); url = URL.createObjectURL(out);
+      result.replaceChildren(el("img", { src: url, alt: `AI preview of ${x.style} on this person` }), el("p.hint", {}, "This shows the style, not the fit. Check the print and details against your own picture before you send it."), el("div.stack", {}, el("button.btn", { type: "button", onclick: () => give(out, name) }, "Send or save picture"), el("button.btn.second", { type: "button", onclick: () => create(x.id) }, "Measure them for this"))); make.textContent = "Make another"; result.scrollIntoView({ block: "start" });
+    } catch (e) { result.replaceChildren(); err.textContent = e.message; make.textContent = "Show it on them"; }
+    make.disabled = false; } }, "Show it on them");
+  const free = () => el("ol.steps", {},
+    el("li", {}, el("button.btn.second", { type: "button", onclick: async () => { if (!fine()) return; try { await give(await sideBySide(person, x.photo), "for-gemini.jpg"); } catch (e) { err.textContent = e.message; } } }, "Save both pictures as one")),
+    el("li", {}, el("button.btn.second", { type: "button", onclick: () => copy(instruction(x.style), "Instruction copied.") }, "Copy the instruction")),
+    el("li", {}, el("a.btn", { href: "https://gemini.google.com/app", target: "_blank", rel: "noopener" }, "Open Gemini"), el("p.hint", {}, "Add the picture, paste the instruction and send.")));
+  act.append(...(hasKey() ? [make] : [el("h2", {}, "Make it in the Gemini app"), free(), el("p.hint", {}, "To make pictures here in one tap, ", el("a", { href: "#settings" }, "add a Google key"), ".")]));
+  draw(); page(el("div.narrow.try", {}, el("h1", {}, x.style), duo, el("label.tick", {}, ok, el("span", {}, "They are 18 or over and agreed to their photo going to Google to make this picture.")), err, act, result, el("div.quiet", {}, el("button.link", { type: "button", onclick: () => create(x.id) }, "Start a client with this style"), el("a.link", { href: "#styles" }, "Back to styles"))));
 }
 
 // ---------- what the tape says about the scan ----------
@@ -173,17 +210,25 @@ async function settings() {
       for (const x of o.styles) if (typeof x.id === "string" && x.features) await put("styles", pic(x)); toast("Backup restored."); err.textContent = "";
     } catch { err.textContent = "That file isn't a Cutsheet backup."; } } });
   page(el("div.narrow", {}, el("h1", {}, "Settings"), el("h2", {}, "Units"), unitPick(settings), el("h2", {}, "Backup"), el("p", {}, "Clients and styles are stored only in this browser. Clearing its data deletes them, and Safari can clear a site you have not opened for a week. Save a backup regularly."),
-    el("button.btn", { type: "button", onclick: async () => { save_file(`cutsheet-backup-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "cutsheet", version: 1, jobs: await all("jobs"), styles: await all("styles") }), "application/json"); toast("Backup saved. It holds client details, so keep it private."); } }, "Save a backup"), field("Restore a backup", file, "Clients in the backup replace the same clients here."), err));
+    el("button.btn", { type: "button", onclick: async () => { save_file(`cutsheet-backup-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "cutsheet", version: 1, jobs: await all("jobs"), styles: await all("styles") }), "application/json"); toast("Backup saved. It holds client details, so keep it private."); } }, "Save a backup"), field("Restore a backup", file, "Clients in the backup replace the same clients here."), err, keyBox()));
+}
+
+function keyBox() {
+  const k = el("input", { id: "gkey", type: "password", autocomplete: "off", spellcheck: false }), bad = el("p.err", { role: "alert" }), b = el("button.btn", {}, "Save key");
+  const intro = el("p", {}, "With a Google key, try-on pictures are made inside Cutsheet. Google charges the key's owner for each picture, so set a spending limit first. The key stays in this browser and is left out of backups.");
+  if (hasKey()) return el("div", {}, el("h2", {}, "Try-on"), el("p", {}, "A Google key is saved on this device. Google charges its owner for each picture."), danger("Remove key", "Tap again to remove", () => { dropKey(); settings(); }));
+  return el("form", { onsubmit: async (e) => { e.preventDefault(); bad.textContent = ""; const v = k.value.trim(); if (!v) { bad.textContent = "Paste your key first."; return; } b.disabled = true; b.textContent = "Checking…"; try { await saveKey(v); toast("Key saved. Try-on is ready."); settings(); } catch (x) { bad.textContent = x.message; b.disabled = false; b.textContent = "Save key"; } } }, el("h2", {}, "Try-on"), intro, field("Google AI Studio key", k), bad, b);
 }
 
 async function route() {
   const h = location.hash; scrollTo(0, 0); document.body.classList.toggle("home", !h);
   try {
     if (!h) return page(home((await all("jobs").catch(() => [])).length));
-    document.querySelectorAll(".bar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === h || (a.hash === "#clients" && /^(#clients|#new|#job-|#r\.)/.test(h))));
+    document.querySelectorAll(".bar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === h || (a.hash === "#clients" && /^(#clients|#new|#job-|#r\.)/.test(h)) || (a.hash === "#styles" && /^#(add|try-)/.test(h))));
     if (h.startsWith("#r.")) { const r = readResult(h); if (r) return await receive(r); page(el("section.narrow", {}, el("h1", {}, "This results link is incomplete"), el("p", {}, "Ask your client to send it again, or paste their whole message."), el("button.btn", { type: "button", onclick: paste }, "Paste the message"))); return; }
     if (h.startsWith("#job-")) return await sheet(h.slice(5));
-    await ({ "#new": () => create(), "#styles": styles, "#accuracy": accuracy, "#settings": settings }[h] || clients)();
+    if (h.startsWith("#try-")) return await tryPage(h.slice(5));
+    await ({ "#new": () => create(), "#styles": styles, "#add": addStyle, "#accuracy": accuracy, "#settings": settings }[h] || clients)();
   } catch (e) { console.error(e); page(el("section.narrow", {}, el("h1", {}, "Your clients could not be loaded"), el("p", {}, "This browser is blocking storage. Turn off private browsing, then reload."))); }
 }
 addEventListener("hashchange", route); route();
