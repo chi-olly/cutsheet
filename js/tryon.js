@@ -5,10 +5,10 @@ try { localStorage.removeItem("cs.gkey"); localStorage.removeItem("cs.gmodel"); 
 
 let known; // asked once per visit
 export const ready = () => (known ??= tryReady().catch(() => { known = undefined; return null; }));
-export async function tryOn(body) { const o = await tryPicture(body); return { picture: await label(o.image), left: o.left }; }
+export async function tryOn(body) { const o = await tryPicture(body); known = undefined; return { picture: await label(o.image), left: o.left }; }
 
-// ---------- used only until the server has a key ----------
-const RULES = "Keep the person's face, hair, skin tone, body shape, body size, pose and background exactly as they are. Do not slim, reshape or beautify them. Copy the garment faithfully: its cut, neckline, sleeves, length, fabric, colour, embroidery and trim. If the fabric has a print, keep the same motifs, colours and scale. Let the cloth fall naturally on this person's body, with full volume for loose garments such as an agbada. Show the whole outfit from head to toe in one realistic photo, with no text and no other people. If the person looks under 18, do not make the picture.";
+// ---------- by hand, for whoever runs Cutsheet, until the server has a key ----------
+const RULES = "Keep the person's face, hair, skin tone, body shape, body size, pose, jewellery, glasses and background exactly as they are. Do not slim, reshape or beautify them. First remove the clothes they are wearing completely, including the collar, sleeves, cuffs and buttons, so that nothing of the old outfit shows or shapes the new one. Then copy the garment faithfully: its cut, neckline, sleeves, length, fabric, colour, embroidery and trim. Take the sleeve shape and width only from the garment picture. Keep embroidery and panels in the same place and as even on both sides as in the garment picture. If the fabric has a print, keep the same motifs, colours and scale. Let the cloth fall naturally on this person's body. Loose garments such as an agbada keep their full width, with wide open sleeves that drape over the arms and no fitted cuffs. Show as much of the outfit as the person's photo allows, in one realistic photo, with no text and no other people. If the person looks under 18, do not make the picture.";
 export const instruction = (style) => `This image has two halves. The person is on the left and the garment${style ? `, "${style}",` : ""} is on the right. Make one new photo of the person on the left wearing the garment on the right. ${RULES}`;
 
 const load = async (src) => { const im = new Image(); im.src = src; await im.decode(); return im; };

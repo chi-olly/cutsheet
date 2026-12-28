@@ -30,9 +30,10 @@ async function token() {
   });
 }
 // Try-ons: how many are left, and making one. A signed-in designer pays with their own.
-export const tryReady = async () => (await send("/functions/v1/tryon", { method: "POST", body: { do: "ready" } })).ready;
+export const tryReady = async () => send("/functions/v1/tryon", { method: "POST", body: { do: "ready" } });
 export const tryPicture = async (body) => send("/functions/v1/tryon", { method: "POST", body, token: me() ? await token() : undefined }, 150000);
 export const triesLeft = async () => mine("/rest/v1/rpc/my_tries", { method: "POST", body: {} });
+export const helperPhone = async () => mine("/rest/v1/rpc/helper_phone", { method: "POST", body: {} });
 export const addTries = async (email, n) => mine("/rest/v1/rpc/add_tries", { method: "POST", body: { p_email: email, p_tries: n } });
 const mine = async (path, o = {}, ms) => send(path, { ...o, token: await token() }, ms);
 // Signed in if possible, otherwise as a visitor.

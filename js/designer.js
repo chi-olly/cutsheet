@@ -1,7 +1,7 @@
 import { el, $, show, parse, inch } from "./dom.js";
 import { all, get, put, remove, newId, goodId, setting } from "./store.js";
 import { page, base, toast, go, copy, field, danger, wa as waLink } from "./ui.js";
-import { me, triesLeft } from "./cloud.js";
+import { me, triesLeft, helperPhone } from "./cloud.js";
 import { sync, state, onSync, startSync } from "./sync.js";
 import { feedPage, designerPage, look, reportBox } from "./feed.js";
 import { signInPage, joinPage, forgotPage, movePage, accountBox, reportsPage, statusText } from "./account.js";
@@ -196,10 +196,21 @@ async function tryPage(id, ref) {
   const left = el("p.hint", { role: "status" }), consent = el("label.tick", {}, ok, el("span", {}, "The person is 18 or over and agreed to their photo going to Google, through Cutsheet, to make this picture. Cutsheet doesn't keep it."));
   const count = (n) => { left.textContent = n ? `${n} ${n === 1 ? "try-on" : "try-ons"} left. Each picture uses one.` : "No try-ons left. Ask the person who invited you for more."; make.hidden = !n; };
   const closed = (t, link) => { consent.hidden = true; act.replaceChildren(el("p.hint", {}, t, link)); if (ref) duo.firstChild.remove(), duo.classList.add("one"); };
+  // Until pictures are made in the page, a designer asks for one on WhatsApp and it is made by hand.
+  const byRequest = (to) => {
+    duo.firstChild.remove(); duo.classList.add("one"); consent.lastChild.textContent = "The person is 18 or over, and agreed to their photo being sent on WhatsApp to the person who runs Cutsheet, and to Google, to make this picture.";
+    const text = `Hello, please make a try-on for me on Cutsheet.\nFrom: ${me().name}\nStyle: ${x.style}\nI'm sending the person's photo and the style picture next. They are 18 or over and agreed.`;
+    act.replaceChildren(el("button.btn", { type: "button", onclick: () => { err.textContent = ok.checked ? "" : "Tick the box to confirm they agreed."; if (ok.checked) open(waLink(to, text), "_blank", "noopener"); } }, "Request a try-on"), el("p.hint", {}, "WhatsApp opens with a message ready. Send it, then attach a full-length photo of the person and your style picture. The try-on is made by hand and sent back to you there."));
+  };
   const setUp = async () => {
-    act.replaceChildren(el("p.hint", { role: "status" }, "Checking try-on…")); const on = await ready(), n = on && me() ? await triesLeft().catch(() => null) : null; if (location.hash !== here) return;
+    act.replaceChildren(el("p.hint", { role: "status" }, "Checking try-on…")); const is = await ready(), on = is && is.ready, n = on && me() ? await triesLeft().catch(() => null) : null; if (location.hash !== here) return;
     if (on === null || (on && me() && n === null)) return act.replaceChildren(el("p.hint", {}, "Try-on needs a connection to Cutsheet's server."), el("button.btn.second", { type: "button", onclick: setUp }, "Try again"));
-    if (!on) return act.replaceChildren(el("h2", {}, "Make it in the Gemini app"), free());
+    if (!on) {
+      if (me()?.admin) return act.replaceChildren(...(is.key ? [make, el("p.hint", {}, "Your Google key is saved, but one-tap try-on is still off for everyone else. It switches on after you make one picture here, which needs Google billing. Until then, designers send you requests.")] : []), el("h2", {}, "Make it in the Gemini app"), free());
+      if (!me()) return ref ? closed(x.by.phone ? "To see this on yourself, message the designer." : "Try-on isn't open to clients yet.") : closed("Try-on needs an account. ", el("a", { href: "#signin" }, "Sign in"));
+      const to = await helperPhone().catch(() => null); if (location.hash !== here) return;
+      return to ? byRequest(to) : closed("Try-on isn't open yet.");
+    }
     if (me()) { act.replaceChildren(make, left); return count(n); }
     if (!ref) return closed("Try-on needs an account. ", el("a", { href: "#signin" }, "Sign in"));
     if (!x.by.client_tries) return closed(x.by.phone ? "To see this on yourself, message the designer." : "This designer hasn't opened try-on to clients.");
