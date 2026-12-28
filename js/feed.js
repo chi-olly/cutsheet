@@ -20,7 +20,7 @@ const still = (h) => location.hash === h;
 
 export async function feedPage() {
   const h = location.hash; forget(); waiting("Feed"); let x; try { x = await feed(null, null, MANY); } catch (e) { return still(h) && failed("The feed could not be loaded", e); } if (!still(h)) return;
-  page(el("div.head", {}, el("div", {}, el("h1", {}, "Feed"), el("p", {}, "Styles from designers on Cutsheet. Tap one to try it on or message its designer.")), me() ? el("a.btn", { href: "#styles" }, "Share a style") : null),
+  page(el("div.head", {}, el("div", {}, el("h1", {}, "Feed"), el("p", {}, "Styles from designers on Cutsheet. Tap one to see it up close and message its designer.")), me() ? el("a.btn", { href: "#styles" }, "Share a style") : null),
     x.length ? wall(x, true) : el("p", {}, me() ? "Nobody has shared a style yet. Open one of yours and share it to be the first." : "Nobody has shared a style yet. Check back soon."));
 }
 export async function designerPage(handle) {

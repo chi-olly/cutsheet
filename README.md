@@ -28,11 +28,13 @@ The first scan on a phone downloads up to about 20 MB (the body tracker). After 
 
 ## Try-on
 
-Designers add styles with a picture to the rail, then see one on a person's photo. Without a key, the page prepares one combined picture and an instruction to use in the Gemini app. With a Google AI Studio key saved in Settings, the picture is made in the page.
+Designers add styles with a picture to the rail, then see one on a person's photo. `server/tryon.ts` makes the picture with Google's image model, using Cutsheet's own key.
 
-- Try-on sends the person's photo and the style picture to Google. The body scan does not send photos anywhere.
-- The key is kept in that browser's local storage. Never put a key in this repository. Set a spending limit on it, and share it only with people you trust, because anyone using that browser can read it.
-- The person's photo and the result are not stored by Cutsheet. Every picture made in the page carries an "AI preview" label.
+- Set the key as the `GEMINI_KEY` secret on the server's functions, never in this repository. Set a spending limit on it at Google. Until it is set, the page falls back to a by-hand route through the Gemini app.
+- Each designer starts with 2 free try-ons. One is used per picture and given back if no picture comes out. Whoever runs Cutsheet adds more in **Settings, Running Cutsheet, Add try-ons**.
+- Visitors can try on a shared style only if its designer allows it, using that designer's try-ons, at most 5 a day. The whole site stops at 60 pictures a day. These numbers are in the `private.config` table.
+- Try-on sends the person's photo and the style picture through the server to Google. Neither the photo nor the result is stored by Cutsheet. The body scan does not send photos anywhere.
+- Every picture carries an "AI preview" label.
 - Pictures show the style, not the fit. Prints such as Ankara and very loose garments such as agbada are the likeliest to come out wrong.
 
 ## Accounts and the feed

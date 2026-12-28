@@ -1,7 +1,7 @@
 import { el, $, show, parse, inch } from "./dom.js";
 import { all, get, put, remove, newId, goodId, setting } from "./store.js";
 import { page, base, toast, go, copy, field, danger, wa as waLink } from "./ui.js";
-import { me } from "./cloud.js";
+import { me, triesLeft } from "./cloud.js";
 import { sync, state, onSync, startSync } from "./sync.js";
 import { feedPage, designerPage, look, reportBox } from "./feed.js";
 import { signInPage, joinPage, forgotPage, movePage, accountBox, reportsPage, statusText } from "./account.js";
@@ -10,7 +10,7 @@ import { check, NOTES, SIM_ERROR } from "./confidence.js";
 import { requestLink, readResult, normalPhone } from "./link.js";
 import { figure } from "./figure.js";
 import { home } from "./home.js";
-import { hasKey, saveKey, dropKey, tryOn, sideBySide, instruction } from "./tryon.js";
+import { ready, tryOn, sideBySide, instruction } from "./tryon.js";
 
 const unit = () => setting.get("unit", "in");
 // Adds the rounded numbers the sheet shows, so body plus ease always equals the cut size.
@@ -184,16 +184,28 @@ async function tryPage(id, ref) {
   const ask = (c) => x.by?.phone ? el("a." + c, { href: waLink(x.by.phone, `Hello ${x.by.name}, I like your ${x.style} on Cutsheet. ${base()}${here}`), target: "_blank", rel: "noopener" }, `Message ${x.by.name}`) : null;
   const make = el("button.btn", { type: "button", onclick: async () => {
     if (!fine()) return; make.disabled = true; make.textContent = "Making the picture…"; result.replaceChildren(el("div.sewing", { "aria-hidden": "true" }), el("p.hint", {}, "This can take up to a minute. Keep this page open."));
-    try { out = await tryOn(person, x.photo, x.style); if (!result.isConnected) return; URL.revokeObjectURL(url); url = URL.createObjectURL(out);
+    try { const got = await tryOn(ref ? { person, owner: x.owner, id: x.id } : { person, garment: x.photo, style: x.style }); out = got.picture; if (got.left != null) count(got.left); if (!result.isConnected) return; URL.revokeObjectURL(url); url = URL.createObjectURL(out);
       result.replaceChildren(el("div.sewn", {}, el("img", { src: url, alt: `AI preview of ${x.style} on this person` }), el("img.half.a", { src: url, alt: "" }), el("img.half.b", { src: url, alt: "" })), el("p.hint", {}, "This shows the style, not the fit. Check the print and details against your own picture before you send it."), el("div.stack", {}, el("button.btn", { type: "button", onclick: () => give(out, name) }, "Send or save picture"), ref ? ask("btn.second") : el("button.btn.second", { type: "button", onclick: () => create(x.id) }, "Measure them for this"))); make.textContent = "Make another"; result.scrollIntoView({ block: "start" });
-    } catch (e) { result.replaceChildren(); err.textContent = e.message; make.textContent = "Show it on them"; }
+    } catch (e) { result.replaceChildren(); err.textContent = e.message; make.textContent = "Show it on them"; if (e.no === "empty" && me()) count(0); }
     make.disabled = false; } }, "Show it on them");
   const free = () => el("ol.steps", {},
     el("li", {}, el("button.btn.second", { type: "button", onclick: async () => { if (!fine()) return; try { await give(await sideBySide(person, x.photo), "for-gemini.jpg"); } catch (e) { err.textContent = e.message; } } }, "Save both pictures as one")),
     el("li", {}, el("button.btn.second", { type: "button", onclick: () => copy(instruction(x.style), "Instruction copied.") }, "Copy the instruction")),
     el("li", {}, el("a.btn", { href: "https://gemini.google.com/app", target: "_blank", rel: "noopener" }, "Open Gemini"), el("p.hint", {}, "Add the picture, paste the instruction and send.")));
-  act.append(...(hasKey() ? [make] : [el("h2", {}, "Make it in the Gemini app"), free(), ref ? "" : el("p.hint", {}, "To make pictures here in one tap, ", el("a", { href: "#settings" }, "add a Google key"), ".")]));
-  draw(); page(el("div.narrow.try", {}, el("h1", {}, x.style), ref ? el("p.byline", {}, "By ", el("a", { href: `#by-${x.by.handle}` }, x.by.name)) : null, duo, ref ? ask("btn.second") : shareBox(x), ref ? el("h2", {}, "Try it on") : null, el("label.tick", {}, ok, el("span", {}, "The person is 18 or over and agreed to their photo going to Google to make this picture.")), err, act, result, ref ? [reportBox(x), el("div.quiet", {}, el("a.link", { href: "#feed" }, "Back to the feed"))] : el("div.quiet", {}, el("button.link", { type: "button", onclick: () => create(x.id) }, "Start a client with this style"), el("a.link", { href: "#styles" }, "Back to styles"))));
+  // Who pays: a signed-in designer uses their own try-ons. A visitor uses the designer's, if that designer allows it.
+  const left = el("p.hint", { role: "status" }), consent = el("label.tick", {}, ok, el("span", {}, "The person is 18 or over and agreed to their photo going to Google, through Cutsheet, to make this picture. Cutsheet doesn't keep it."));
+  const count = (n) => { left.textContent = n ? `${n} ${n === 1 ? "try-on" : "try-ons"} left. Each picture uses one.` : "No try-ons left. Ask the person who invited you for more."; make.hidden = !n; };
+  const closed = (t, link) => { consent.hidden = true; act.replaceChildren(el("p.hint", {}, t, link)); if (ref) duo.firstChild.remove(), duo.classList.add("one"); };
+  const setUp = async () => {
+    act.replaceChildren(el("p.hint", { role: "status" }, "Checking try-on…")); const on = await ready(), n = on && me() ? await triesLeft().catch(() => null) : null; if (location.hash !== here) return;
+    if (on === null || (on && me() && n === null)) return act.replaceChildren(el("p.hint", {}, "Try-on needs a connection to Cutsheet's server."), el("button.btn.second", { type: "button", onclick: setUp }, "Try again"));
+    if (!on) return act.replaceChildren(el("h2", {}, "Make it in the Gemini app"), free());
+    if (me()) { act.replaceChildren(make, left); return count(n); }
+    if (!ref) return closed("Try-on needs an account. ", el("a", { href: "#signin" }, "Sign in"));
+    if (!x.by.client_tries) return closed(x.by.phone ? "To see this on yourself, message the designer." : "This designer hasn't opened try-on to clients.");
+    act.replaceChildren(make);
+  };
+  draw(); page(el("div.narrow.try", {}, el("h1", {}, x.style), ref ? el("p.byline", {}, "By ", el("a", { href: `#by-${x.by.handle}` }, x.by.name)) : null, duo, ref ? ask("btn.second") : shareBox(x),  consent, err, act, result, ref ? [reportBox(x), el("div.quiet", {}, el("a.link", { href: "#feed" }, "Back to the feed"))] : el("div.quiet", {}, el("button.link", { type: "button", onclick: () => create(x.id) }, "Start a client with this style"), el("a.link", { href: "#styles" }, "Back to styles")))); setUp();
 }
 
 // Styles are private until this is used.
@@ -229,14 +241,7 @@ async function settings() {
       for (const x of o.styles) if (goodId(x.id) && x.features) await put("styles", pic({ ...x, shared: false })); toast("Backup restored."); err.textContent = "";
     } catch { err.textContent = "That file isn't a Cutsheet backup."; } } });
   page(el("div.narrow", {}, el("h1", {}, "Settings"), await accountBox(), el("h2", {}, "Units"), unitPick(settings), el("h2", {}, "Backup file"), el("p", {}, me() ? "Your account already keeps your records. A backup file is a second copy you hold yourself." : "Clients and styles are stored only in this browser. Clearing its data deletes them, and Safari can clear a site you have not opened for a week. Save a backup regularly, or sign in."),
-    el("button.btn", { type: "button", onclick: async () => { save_file(`cutsheet-backup-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "cutsheet", version: 1, jobs: await all("jobs"), styles: await all("styles") }), "application/json"); toast("Backup saved. It holds client details, so keep it private."); } }, "Save a backup"), field("Restore a backup", file, "Clients in the backup replace the same clients here."), err, keyBox()));
-}
-
-function keyBox() {
-  const k = el("input", { id: "gkey", type: "password", autocomplete: "off", spellcheck: false }), bad = el("p.err", { role: "alert" }), b = el("button.btn", {}, "Save key");
-  const intro = el("p", {}, "With a Google key, try-on pictures are made inside Cutsheet. Google charges the key's owner for each picture, so set a spending limit first. The key stays in this browser and is left out of backups.");
-  if (hasKey()) return el("div", {}, el("h2", {}, "Try-on"), el("p", {}, "A Google key is saved on this device. Google charges its owner for each picture."), danger("Remove key", "Tap again to remove", () => { dropKey(); settings(); }));
-  return el("form", { onsubmit: async (e) => { e.preventDefault(); bad.textContent = ""; const v = k.value.trim(); if (!v) { bad.textContent = "Paste your key first."; return; } b.disabled = true; b.textContent = "Checking…"; try { await saveKey(v); toast("Key saved. Try-on is ready."); settings(); } catch (x) { bad.textContent = x.message; b.disabled = false; b.textContent = "Save key"; } } }, el("h2", {}, "Try-on"), intro, field("Google AI Studio key", k), bad, b);
+    el("button.btn", { type: "button", onclick: async () => { save_file(`cutsheet-backup-${new Date().toLocaleDateString("en-CA")}.json`, JSON.stringify({ app: "cutsheet", version: 1, jobs: await all("jobs"), styles: await all("styles") }), "application/json"); toast("Backup saved. It holds client details, so keep it private."); } }, "Save a backup"), field("Restore a backup", file, "Clients in the backup replace the same clients here."), err));
 }
 
 async function route() {

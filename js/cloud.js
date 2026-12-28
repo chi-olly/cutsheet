@@ -10,7 +10,7 @@ async function send(path, { method = "GET", body, headers = {}, token, raw } = {
     r = await fetch(SITE + path, { method, signal: stop.signal, referrerPolicy: "no-referrer", headers: { apikey: KEY, ...(token ? { authorization: "Bearer " + token } : {}), ...(body && !(body instanceof Blob) ? { "content-type": "application/json" } : {}), ...headers }, body: body && !(body instanceof Blob) ? JSON.stringify(body) : body });
     if (r.ok && raw) return await r.blob();
     const out = await r.json().catch(() => null); if (r.ok) return out;
-    throw Object.assign(fail(out?.message || "The server refused that. Try again in a minute.", r.status), { code: out?.error_code || out?.code });
+    throw Object.assign(fail(out?.message || "The server refused that. Try again in a minute.", r.status), { code: out?.error_code || out?.code, no: out?.no });
   } catch (e) { if (e.status) throw e; throw fail("Cutsheet's server could not be reached. Check your connection and try again."); }
   finally { clearTimeout(t); }
 }
@@ -29,6 +29,11 @@ async function token() {
     catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { if (me()?.id === m.id) keep({ ...m, access: "", refresh: "" }); throw fail("Sign in again to carry on.", 401); } throw e; }
   });
 }
+// Try-ons: how many are left, and making one. A signed-in designer pays with their own.
+export const tryReady = async () => (await send("/functions/v1/tryon", { method: "POST", body: { do: "ready" } })).ready;
+export const tryPicture = async (body) => send("/functions/v1/tryon", { method: "POST", body, token: me() ? await token() : undefined }, 150000);
+export const triesLeft = async () => mine("/rest/v1/rpc/my_tries", { method: "POST", body: {} });
+export const addTries = async (email, n) => mine("/rest/v1/rpc/add_tries", { method: "POST", body: { p_email: email, p_tries: n } });
 const mine = async (path, o = {}, ms) => send(path, { ...o, token: await token() }, ms);
 // Signed in if possible, otherwise as a visitor.
 const either = async (path, o = {}) => send(path, { ...o, token: me()?.refresh ? await token().catch(() => undefined) : undefined });
@@ -37,7 +42,7 @@ const account = (body, t) => send("/functions/v1/account", { method: "POST", bod
 export async function signIn(email, password) {
   let o; try { o = await send("/auth/v1/token?grant_type=password", { method: "POST", body: { email: email.trim(), password } }); }
   catch (e) { throw e.code === "invalid_credentials" || e.status === 400 ? fail("That email and password don't match an account.", 400) : e.status === 429 ? fail("Too many tries. Wait a few minutes, then try again.", 429) : e; }
-  const [d] = await send(`/rest/v1/designers?user_id=eq.${o.user.id}&select=name,handle,phone,about`, { token: o.access_token });
+  const [d] = await send(`/rest/v1/designers?user_id=eq.${o.user.id}&select=name,handle,phone,about,client_tries`, { token: o.access_token });
   if (!d) throw fail("This account has no designer profile. Join with an invite code.");
   const admin = await send("/rest/v1/rpc/am_admin", { method: "POST", body: {}, token: o.access_token });
   keep({ id: o.user.id, email: o.user.email, ...d, admin: admin === true, ...fromAuth(o) }); setting.set("designer", d.name); setting.set("phone", d.phone);
@@ -46,7 +51,7 @@ export async function join(b) { await account({ do: "join", ...b }); await signI
 export async function reset(b) { await account({ do: "reset", ...b }); await signIn(b.email, b.password); }
 export async function signOut() { const m = me(); setting.set("me", "null"); setting.set("designer", ""); setting.set("phone", ""); if (m?.access) await send("/auth/v1/logout?scope=local", { method: "POST", token: m.access }).catch(() => {}); }
 export const erase = async (password) => account({ do: "delete", password }, await token());
-export async function saveProfile(p) { await mine(`/rest/v1/designers?user_id=eq.${me().id}`, { method: "PATCH", body: p, headers: { prefer: "return=minimal" } }); keep({ ...me(), ...p }); setting.set("designer", p.name); setting.set("phone", p.phone); }
+export async function saveProfile(p) { await mine(`/rest/v1/designers?user_id=eq.${me().id}`, { method: "PATCH", body: p, headers: { prefer: "return=minimal" } }); keep({ ...me(), ...p }); if (p.name) { setting.set("designer", p.name); setting.set("phone", p.phone); } }
 
 // ---------- a designer's own records ----------
 export async function listing(table) {
@@ -60,7 +65,7 @@ export const dropPictures = async (names) => mine("/storage/v1/object/pictures",
 export const picture = async (owner, name) => either(`/storage/v1/object/authenticated/pictures/${owner}/${name}`, { raw: true });
 
 // ---------- the feed ----------
-const SEEN = "owner,id,style,shared_at,designers!inner(name,handle,phone,about)&shared=is.true&hidden=is.false";
+const SEEN = "owner,id,style,shared_at,designers!inner(name,handle,phone,about,client_tries)&shared=is.true&hidden=is.false";
 export const feed = async (before, handle, limit = 24) => either(`/rest/v1/styles?select=${SEEN}&order=shared_at.desc&limit=${limit}${before ? `&shared_at=lt.${encodeURIComponent(before)}` : ""}${handle ? `&designers.handle=eq.${encodeURIComponent(handle)}` : ""}`);
 export const shared = async (owner, id) => (await either(`/rest/v1/styles?select=${SEEN}&owner=eq.${owner}&id=eq.${id}`))[0];
 const rpc = (name, body = {}) => either("/rest/v1/rpc/" + name, { method: "POST", body });
