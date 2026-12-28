@@ -56,4 +56,6 @@ The shoulder reference is set 2.5 cm outside each generated shoulder joint to ap
 
 To change starting ease or fit tolerances, edit `EASE` and `TOLERANCE` in `js/styles.js`.
 
+All movement is in `css/motion.css`. It switches off for people who ask their device for reduced motion.
+
 The front page is `js/home.js` and `css/home.css`. Its two pictures, `img/form.webp` and `img/shears.webp`, are AI-generated placeholders made with Canva. Replace them with real photos cut out on a transparent background, keeping the same file names.
