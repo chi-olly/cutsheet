@@ -4,6 +4,7 @@ import { MEASURES, ORDER, FEATURES, BLANK, measuresFor, suggest, easeFor, risky 
 import { check, NOTES, SIM_ERROR } from "./confidence.js";
 import { requestLink, readResult, normalPhone } from "./link.js";
 import { figure } from "./figure.js";
+import { home } from "./home.js";
 
 const app = $("#app"), page = (...k) => { app.replaceChildren(...k.flat(9).filter(Boolean)); };
 const unit = () => setting.get("unit", "in"), base = () => location.href.split("#")[0];
@@ -175,9 +176,10 @@ async function settings() {
 }
 
 async function route() {
-  const h = location.hash; scrollTo(0, 0);
+  const h = location.hash; scrollTo(0, 0); document.body.classList.toggle("home", !h);
   try {
-    document.querySelectorAll(".bar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === h || (a.hash === "#clients" && /^(#clients|#new|#job-|#r\.|$)/.test(h))));
+    if (!h) return page(home((await all("jobs").catch(() => [])).length));
+    document.querySelectorAll(".bar nav a").forEach((a) => a.toggleAttribute("aria-current", a.hash === h || (a.hash === "#clients" && /^(#clients|#new|#job-|#r\.)/.test(h))));
     if (h.startsWith("#r.")) { const r = readResult(h); if (r) return await receive(r); page(el("section.narrow", {}, el("h1", {}, "This results link is incomplete"), el("p", {}, "Ask your client to send it again, or paste their whole message."), el("button.btn", { type: "button", onclick: paste }, "Paste the message"))); return; }
     if (h.startsWith("#job-")) return await sheet(h.slice(5));
     await ({ "#new": () => create(), "#styles": styles, "#accuracy": accuracy, "#settings": settings }[h] || clients)();

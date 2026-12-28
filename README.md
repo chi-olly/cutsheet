@@ -45,3 +45,5 @@ The shoulder reference is set 2.5 cm outside each generated shoulder joint to ap
 | `tools/` | Recalibration: `make_bodies.py` (needs `pip install anny scipy`), `track_photos.cjs` (needs Playwright), `fit.mjs`, `holdout.mjs` |
 
 To change starting ease or fit tolerances, edit `EASE` and `TOLERANCE` in `js/styles.js`.
+
+The front page is `js/home.js` and `css/home.css`. Its two pictures, `img/form.webp` and `img/shears.webp`, are AI-generated placeholders made with Canva. Replace them with real photos cut out on a transparent background, keeping the same file names.
