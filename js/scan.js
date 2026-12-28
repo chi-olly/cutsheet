@@ -24,7 +24,7 @@ function start() {
   const fts = el("div.pair", {}, ft, el("span", {}, "ft"), inn, el("span", {}, "in")), cms = el("div.pair", { hidden: true }, cm, el("span", {}, "cm"));
   const swap = el("button.link", { type: "button", id: "hu", onclick: () => { cmOn = !cmOn; fts.hidden = cmOn; cms.hidden = !cmOn; swap.textContent = cmOn ? "Use feet and inches" : "Use centimetres"; } }, "Use centimetres");
   const name = el("input", { id: "name", autocomplete: "name", value: S.name });
-  page(el("section.hero", {}, el("div.pad", {}, el("h1", {}, req.client ? `Hello ${req.client}` : "Get measured"), el("p", {}, `${req.designer || "Your designer"} needs your measurements${req.style ? ` for: ${req.style}` : ""}. It takes about three minutes.`))),
+  page(el("section.hero", {}, el("img", { src: "img/form.webp", alt: "" }), el("div.pad", {}, el("h1", {}, req.client ? `Hello ${req.client}` : "Get measured"), el("p", {}, `${req.designer || "Your designer"} needs your measurements${req.style ? ` for: ${req.style}` : ""}. It takes about three minutes.`))),
     el("form.pad", { onsubmit: (e) => { e.preventDefault();
       const h = cmOn ? parseFloat(cm.value) : (parseFloat(ft.value) || 0) * 30.48 + (parseFloat(inn.value) || 0) * 2.54;
       if (!(h >= 120 && h <= 220)) { err.textContent = "Enter your height without shoes, between 120 and 220 cm (4 ft to 7 ft 2 in)."; return; }

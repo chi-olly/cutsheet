@@ -13,9 +13,9 @@ export function home(known) {
       el("ol", {},
         el("li", {}, el("h2", {}, "Name the style"), el("p", {}, "Senator, corset gown, anything. Add a picture if you have one.")),
         el("li", {}, el("h2", {}, "Send the link"), el("p", {}, "A voice guides your client through four photos. The photos never leave their phone.")),
-        el("li", {}, el("h2", {}, "Check, then cut"), el("p", {}, "Tape the sizes marked in yellow. The rest are ready to check against your block.")))),
+        el("li", {}, el("h2", {}, "Check, then cut"), el("p", {}, "Tape the sizes marked in yellow. The rest are ready to use, but check them against your pattern.")))),
     el("section.honest", {},
-      el("div", {}, el("h2", {}, "It tells you what not to trust."), el("p", {}, "A camera can't replace your tape for every size. Chest is always marked, and close fits get more marks than loose ones."), el("p", {}, "So far it has been tested only on computer-generated bodies. Check it against your own tape before you rely on it."), start()),
-      el("figure", {}, el("ul", {}, row("Chest", "43¾", true), row("Waist", "37½"), row("Hip", "42½"), row("Shoulder to knee", "38½", true), row("Inside leg", "32")), el("figcaption", {}, "Example sheet, in inches"))),
+      el("div", {}, el("h2", {}, "It tells you what not to trust."), el("p", {}, "A camera can't replace your tape for every size. Chest is always marked, and close fits get more marks than loose ones."), el("p", {}, "So far it has been tested only on computer-generated bodies. Check it against your own tape before you rely on it.")),
+      el("figure", {}, el("ul", {}, row("Chest", "43¾", true), row("Waist", "37½"), row("Hip", "42½"), row("Shoulder to knee", "38½", true), row("Inside leg", "32")), el("figcaption", {}, "Example sheet, in inches")), start()),
   ];
 }
