@@ -2,7 +2,9 @@
 
 A designer describes a style and sends a client a link. The client scans themselves with their phone's front camera. The designer gets a measurement sheet for that style, with the sizes that still need a tape clearly marked.
 
-It is a plain website: no server, no accounts, no build step. Scan photos are measured on the client's phone and then discarded. Requests and results travel inside the links people send each other, in the part after `#`, which browsers do not send to the host.
+It is a plain website with no build step. It works without an account, keeping records in the browser. Designers with an account also have their records saved to a server (Supabase), can use several devices, and can share styles on a public feed.
+
+Scan photos are measured on the client's phone and then discarded. Requests and results travel inside the links people send each other, in the part after `#`, which browsers do not send to the host.
 
 ## Put it online
 
@@ -21,7 +23,7 @@ The first scan on a phone downloads up to about 20 MB (the body tracker). After 
 - Results are estimates. Chest is the weakest measurement and is always marked for taping.
 - Accuracy has been tested only on computer-generated bodies, never on real people. Tape yourself and a few others first, and watch the **Tape check** page.
 - Very large busts, pregnancy, scoliosis, limb differences, wheelchair users and children are untested.
-- Client records live in the designer's browser on one device. Use **Settings, Save a backup**.
+- Without an account, client records live in one browser. Sign in, or use **Settings, Save a backup**.
 - Anyone holding a results link can read the name, height and measurements in it.
 
 ## Try-on
@@ -32,6 +34,15 @@ Designers add styles with a picture to the rail, then see one on a person's phot
 - The key is kept in that browser's local storage. Never put a key in this repository. Set a spending limit on it, and share it only with people you trust, because anyone using that browser can read it.
 - The person's photo and the result are not stored by Cutsheet. Every picture made in the page carries an "AI preview" label.
 - Pictures show the style, not the fit. Prints such as Ankara and very loose garments such as agbada are the likeliest to come out wrong.
+
+## Accounts and the feed
+
+- Joining needs an invite. Whoever runs Cutsheet makes them in **Settings, Running Cutsheet**, along with password reset codes and removing reported styles. There is no email service, so passwords can only be reset with a code.
+- Clients and styles are private to their account. A style becomes public only when its designer shares it, together with their name and WhatsApp number. The rules are enforced in the database (`server/`), not in the page.
+- Whoever runs the server can technically read what is stored on it. Try-on photos and results are never stored.
+- When the same record is changed on two devices, the newest change wins.
+- A free Supabase project pauses after about a week with little use. The app keeps working on each device meanwhile, and saves again once the project is resumed. The free plan has no automatic backups.
+- The key in `js/cloud.js` is the public one and is meant to be visible. The secret key must never be put here.
 
 ## Test results
 
@@ -45,6 +56,11 @@ The shoulder reference is set 2.5 cm outside each generated shoulder joint to ap
 |---|---|
 | `js/designer.js` | Clients, sheet, styles, tape check, settings |
 | `js/scan.js` | Client flow, camera, voice, results |
+| `js/account.js` | Joining, signing in, account settings, running Cutsheet |
+| `js/feed.js` | Feed, designer pages, shared styles |
+| `js/cloud.js`, `js/sync.js` | Talking to the server, keeping devices the same |
+| `js/store.js` | Records in this browser |
+| `server/` | Database rules and the account function |
 | `js/tryon.js` | Try-on pictures, through Google's image model |
 | `js/pose.js` | Which instruction to give |
 | `js/tracker.js` | Body tracking (MediaPipe, Apache 2.0) |
