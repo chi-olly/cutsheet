@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Body scan | Cutsheet</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="client">
+<main id="app"><p class="pad">Loading…</p></main>
+<div id="stage" hidden>
+  <video id="cam" playsinline muted></video>
+  <canvas id="over"></canvas>
+  <div id="top"><span id="step"></span><button id="mute" type="button">Mute voice</button><button id="quit" type="button">Stop</button></div>
+  <div id="count" aria-hidden="true"></div>
+  <div id="say" role="status" aria-live="polite"></div>
+  <div id="pose"></div>
+</div>
+<script type="module" src="js/scan.js"></script>
+<noscript>This page needs JavaScript to use the camera.</noscript>
+</body>
+</html>
