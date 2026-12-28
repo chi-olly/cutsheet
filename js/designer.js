@@ -14,7 +14,7 @@ const cutTo = (b, e, u) => b == null ? "" : show(parse(show(b, u), u) + (parse(s
 const day = (t) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast("Copying is blocked here. Select the link and copy it by hand."); } };
 const field = (label, input, hint) => el("div.field", {}, el("label", { htmlFor: input.id }, label), input, hint && el("p.hint", {}, hint));
-const unitPick = (redraw) => el("div.seg", { role: "group", "aria-label": "Units" }, [["in", "Inches"], ["cm", "Centimetres"]].map(([v, t]) => el("button", { type: "button", "aria-pressed": String(unit() === v), onclick: () => { setting.set("unit", v); redraw(); } }, t)));
+const unitPick = (redraw) => el("div.seg", { role: "group", "aria-label": "Units" }, [["in", "in"], ["cm", "cm"]].map(([v, t]) => el("button", { type: "button", "aria-pressed": String(unit() === v), onclick: () => { setting.set("unit", v); redraw(); } }, t)));
 // Two-step button, so one stray tap never deletes a client.
 const danger = (label, sure, fn) => { const b = el("button.link.red", { type: "button", onclick: () => { if (b.dataset.arm) return fn(); b.dataset.arm = 1; b.textContent = sure; setTimeout(() => { delete b.dataset.arm; b.textContent = label; }, 4000); } }, label); return b; };
 
@@ -38,42 +38,52 @@ function paste() {
   page(el("form.narrow", { onsubmit: (e) => { e.preventDefault(); const r = readResult(t.value); if (!r) { err.textContent = "No results link was found in that text. Paste the client's whole message."; return; } receive(r); } }, el("h1", {}, "Add from a results link"), field("Paste the client's message or link", t), err, el("button.btn", {}, "Add results"), el("a.link", { href: "#clients" }, "Cancel")));
 }
 
-// ---------- style editor, shared by new requests and saved styles ----------
+// ---------- style editor ----------
+const describe = (f) => {
+  const o = (k) => FEATURES[k][1][f[k]].toLowerCase(), t = [f.top !== "none" && `${o("top")} top`, f.top !== "none" && f.neckline !== "open" && o("neckline"), f.sleeve !== "none" && `${o("sleeve")} sleeves`, f.bottom !== "none" && o("bottom"), o("length"), `${o("fit")} fit`].filter(Boolean).join(", ");
+  return t[0].toUpperCase() + t.slice(1);
+};
+// Shows one summary line each for the style and its measurements. The full choices open only when asked for.
 function editor(start) {
-  const s = { style: start.style || "", photo: start.photo || "", features: { ...BLANK, ...start.features }, extra: new Set(start.extra), dropped: new Set(start.dropped) }; let touched = !!start.features;
-  const name = el("input", { id: "style", value: s.style, placeholder: "Off-shoulder mermaid gown, long sleeves", oninput: () => { s.style = name.value; if (!touched) { const g = suggest(name.value); s.features = g.features; note.textContent = name.value.trim().length < 3 ? "" : g.found ? "Features filled in from the name. Check them against your reference." : "This name isn't one Cutsheet knows. Choose the features below."; draw(); } } });
-  const note = el("p.hint", { role: "status" }), pic = el("div.pic"), feats = el("div.feats"), list = el("div.chips"), risk = el("p.risk");
-  const file = el("input", { id: "ref", type: "file", accept: "image/*", onchange: async () => { if (!file.files[0]) return; try { s.photo = await shrink(file.files[0]); drawPic(); } catch { toast("That picture could not be opened. Use a JPEG or PNG."); } } });
-  const drawPic = () => pic.replaceChildren(...(s.photo ? [el("img", { src: s.photo, alt: "Style reference" }), el("button.link", { type: "button", onclick: () => { s.photo = ""; file.value = ""; drawPic(); } }, "Remove picture")] : []));
+  const s = { style: start.style || "", photo: start.photo || "", features: { ...BLANK, ...start.features }, extra: new Set(start.extra), dropped: new Set(start.dropped) }; let touched = !!start.features, known = touched;
+  const name = el("input", { id: "style", value: s.style, placeholder: "Off-shoulder gown, long sleeves", autocomplete: "off", oninput: () => { s.style = name.value; if (!touched) { const g = suggest(name.value); s.features = g.features; known = g.found; note.textContent = ""; s.extra.clear(); s.dropped.clear(); draw(); } }, onchange: () => { if (s.style.trim() && !known) ask(); } });
+  const feats = el("div.feats"), list = el("div.chips"), risk = el("p.risk"), line = el("span"), count = el("span"), note = el("p.hint", { role: "status" });
+  const fbox = el("details.fold", {}, el("summary", {}, line, el("b", {}, "Change")), feats), mbox = el("details.fold", {}, el("summary", {}, count, el("b", {}, "Change")), list), both = el("div.folds", {}, fbox, mbox);
+  const file = el("input", { id: "ref", type: "file", accept: "image/*", "aria-label": "Reference picture", onchange: async () => { if (!file.files[0]) return; try { s.photo = await shrink(file.files[0]); drawPic(); } catch { toast("That picture could not be opened. Use a JPEG or PNG."); } } });
+  const pic = el("div.pic"), drawPic = () => pic.replaceChildren(el("label.add", {}, s.photo ? el("img", { src: s.photo, alt: "Style reference" }) : null, el("span", {}, s.photo ? "Change picture" : "Add a reference picture"), file), s.photo ? el("button.link", { type: "button", onclick: () => { s.photo = ""; file.value = ""; drawPic(); } }, "Remove") : "");
   const need = () => { const m = new Set(measuresFor(s.features)); s.extra.forEach((k) => m.add(k)); s.dropped.forEach((k) => m.delete(k)); return ORDER.filter((k) => m.has(k)); };
+  const ask = () => { fbox.open = true; note.textContent = "Cutsheet doesn't know this style yet. Check the choices below, then create the link."; };
   const draw = () => {
-    feats.replaceChildren(...Object.entries(FEATURES).map(([k, [label, opts]]) => el("fieldset", {}, el("legend", {}, label), el("div.opts", {}, Object.entries(opts).map(([v, t]) => el("label", {}, el("input", { type: "radio", name: "f-" + k, value: v, checked: s.features[k] === v, onchange: () => { s.features[k] = v; touched = true; note.textContent = ""; s.extra.clear(); s.dropped.clear(); drawList(); } }), el("span", {}, t)))))));
+    both.hidden = !s.style.trim() && !touched; line.textContent = describe(s.features);
+    feats.replaceChildren(...Object.entries(FEATURES).map(([k, [label, opts]]) => el("fieldset", {}, el("legend", {}, label), el("div.opts", {}, Object.entries(opts).map(([v, t]) => el("label", {}, el("input", { type: "radio", name: "f-" + k, value: v, checked: s.features[k] === v, onchange: () => { s.features[k] = v; touched = known = true; s.extra.clear(); s.dropped.clear(); line.textContent = describe(s.features); drawList(); } }), el("span", {}, t)))))));
     drawList();
   };
+  const tally = () => { const n = need().length; count.textContent = `${n} ${n === 1 ? "measurement" : "measurements"}`; };
   const drawList = () => {
-    const on = new Set(need()); risk.textContent = risky(s.features); risk.hidden = !risk.textContent;
+    const on = new Set(need()); risk.textContent = risky(s.features); risk.hidden = !risk.textContent || both.hidden;
     list.replaceChildren(...ORDER.map((k) => el("label", {}, el("input", { type: "checkbox", checked: on.has(k), onchange: (e) => { const auto = measuresFor(s.features).includes(k); s.extra.delete(k); s.dropped.delete(k); if (e.target.checked && !auto) s.extra.add(k); if (!e.target.checked && auto) s.dropped.add(k); tally(); } }), el("span", {}, MEASURES[k][0])))); tally();
   };
-  const count = el("p.hint"); const tally = () => { const n = need().length; count.textContent = `${n} ${n === 1 ? "measurement" : "measurements"} on the sheet. Tap to add or remove.`; };
   drawPic(); draw();
-  return { s, need, node: el("div.editor", {}, field("Style name", name), note, el("div.field", {}, el("label", { htmlFor: "ref" }, "Reference picture (optional)"), file, pic, el("p.hint", {}, "Stays on this device. It appears beside the measurements and is not sent to the client.")), feats, risk, el("h2", {}, "Measurements for this style"), count, list) };
+  return { s, need, ready: () => { if (known) return true; ask(); known = true; fbox.scrollIntoView({ block: "center" }); return false; }, node: el("div", {}, field("Style", name), note, both, risk, pic) };
 }
 
 async function create(from) {
   const saved = await all("styles"), tpl = from ? saved.find((x) => x.id === from) : null, ed = editor(tpl || {});
   const client = el("input", { id: "client", autocomplete: "off", required: true }), designer = el("input", { id: "designer", value: setting.get("designer"), autocomplete: "organization" }), phone = el("input", { id: "phone", inputMode: "tel", value: setting.get("phone"), placeholder: "0803 123 4567" });
-  const cut = el("select", { id: "cut" }, el("option", { value: "w" }, "Women's cut (bust)"), el("option", { value: "m" }, "Men's cut (chest)")), keep = el("input", { type: "checkbox", id: "keep" }), err = el("p.err", { role: "alert" });
-  if (tpl) cut.value = tpl.cut;
-  page(el("form.narrow", { onsubmit: async (e) => { e.preventDefault(); const m = ed.need();
-    if (!m.length) { err.textContent = "Choose at least one measurement."; return; }
-    const ph = normalPhone(phone.value); if (phone.value.trim() && (ph.length < 9 || ph.length > 15)) { err.textContent = "Check your WhatsApp number, or leave it empty."; return; }
-    setting.set("designer", designer.value.trim()); setting.set("phone", phone.value.trim());
-    const now = Date.now(), job = { id: newId(), client: client.value.trim(), style: ed.s.style.trim(), photo: ed.s.photo, features: ed.s.features, cut: cut.value, measures: m, designer: designer.value.trim(), phone: ph, status: "waiting", created: now, updated: now, tape: {}, ease: {}, notes: "" };
-    try { await put("jobs", job); navigator.storage?.persist?.().catch(() => {}); if (keep.checked) await put("styles", { id: newId(), style: job.style || "Unnamed style", photo: job.photo, features: job.features, extra: [...ed.s.extra], dropped: [...ed.s.dropped], cut: job.cut, created: now }); } catch { err.textContent = "This browser would not save the client. Turn off private browsing or free some space, then try again."; return; }
+  let cut = tpl?.cut || setting.get("cut", "w"); const cuts = el("div.seg.full", { role: "radiogroup", "aria-label": "Cut" }, [["w", "Women's"], ["m", "Men's"]].map(([v, t]) => el("label", {}, el("input", { type: "radio", name: "cut", value: v, checked: cut === v, onchange: () => { cut = v; } }), el("span", {}, t))));
+  const keep = el("input", { type: "checkbox", id: "keep" }), err = el("p.err", { role: "alert" }), who = setting.get("designer") || setting.get("phone");
+  const me = [field("Your name or label", designer), field("Your WhatsApp number", phone, "So clients can send results straight to you. Outside Nigeria, start with your country code.")];
+  const mine = who ? el("details.fold", {}, el("summary", {}, el("span", {}, `From ${who}`), el("b", {}, "Change")), me) : el("div", {}, me);
+  page(el("form.narrow", { onsubmit: async (e) => { e.preventDefault(); err.textContent = "";
+    if (!ed.s.style.trim()) { err.textContent = "Enter the style, for example “senator” or “off-shoulder gown”."; $("#style").focus(); return; }
+    if (!ed.ready()) return; const m = ed.need(); if (!m.length) { err.textContent = "Choose at least one measurement."; return; }
+    const ph = normalPhone(phone.value); if (phone.value.trim() && (ph.length < 9 || ph.length > 15)) { if (mine.tagName === "DETAILS") mine.open = true; err.textContent = "Check your WhatsApp number, or leave it empty."; return; }
+    setting.set("designer", designer.value.trim()); setting.set("phone", phone.value.trim()); setting.set("cut", cut);
+    const now = Date.now(), job = { id: newId(), client: client.value.trim(), style: ed.s.style.trim(), photo: ed.s.photo, features: ed.s.features, cut, measures: m, designer: designer.value.trim(), phone: ph, status: "waiting", created: now, updated: now, tape: {}, ease: {}, notes: "" };
+    try { await put("jobs", job); navigator.storage?.persist?.().catch(() => {}); if (keep.checked) await put("styles", { id: newId(), style: job.style, photo: job.photo, features: job.features, extra: [...ed.s.extra], dropped: [...ed.s.dropped], cut: job.cut, created: now }); } catch { err.textContent = "This browser would not save the client. Turn off private browsing or free some space, then try again."; return; }
     go("#job-" + job.id); } },
-    el("h1", {}, "New client"), saved.length ? field("Start from a saved style", el("select", { id: "tpl", onchange: (e) => create(e.target.value) }, el("option", { value: "" }, "Describe a new style"), saved.map((x) => el("option", { value: x.id, selected: x.id === from }, x.style)))) : null,
-    field("Client's name", client), field("Cut", cut), ed.node, field("Your name or label", designer, "Your client sees this on the scan page."), field("Your WhatsApp number", phone, "Lets your client send the results straight back to you. Outside Nigeria, start with your country code."),
-    el("label.tick", {}, keep, el("span", {}, "Save this style to use again")), err, el("button.btn", {}, "Create scan link"), el("a.link", { href: "#clients" }, "Cancel")));
+    el("h1", {}, "New client"), saved.length ? field("Start from", el("select", { id: "tpl", onchange: (e) => create(e.target.value) }, el("option", { value: "" }, "A new style"), saved.map((x) => el("option", { value: x.id, selected: x.id === from }, x.style)))) : null,
+    field("Client's name", client), cuts, ed.node, mine, el("label.tick", {}, keep, el("span", {}, "Save this style for next time")), err, el("div.dock", {}, el("button.btn", {}, "Create scan link"))));
 }
 
 // ---------- results arriving by link ----------
@@ -91,34 +101,48 @@ async function sheet(id) {
   const j = await get("jobs", id); if (!j) return page(el("section.narrow", {}, el("h1", {}, "That client isn't on this device"), el("p", {}, "Client records stay in the browser where they were made. Open the client's results link here to add them."), el("a.btn", { href: "#clients" }, "See clients")));
   const save = async () => { j.updated = Date.now(); try { await put("jobs", j); } catch { toast("That change was not saved. Free some space and try again."); } };
   const link = requestLink(j, base()), msg = `Hello${j.client ? " " + j.client : ""}, please use this link to take your measurements${j.style ? " for your " + j.style : ""}. Open it in Chrome or Safari and wear something fitted. ${link}`;
-  const sendRow = () => el("div.send", {}, el("a.btn", { href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, j.scan ? "Ask for another scan" : "Send link on WhatsApp"), el("button.btn.second", { type: "button", onclick: () => copy(link, "Scan link copied.") }, "Copy scan link"), j.scan ? null : el("a.link", { href: link, target: "_blank", rel: "noopener" }, "Open the scan here"));
-  const head = el("div.head", {}, el("div", {}, el("h1", {}, j.client || "Unnamed client"), el("p", {}, j.style || "No style name")), j.scan ? unitPick(() => sheet(id)) : null);
-  const more = el("div.more", {}, danger("Delete client", "Tap again to delete for good", async () => { await remove("jobs", id); toast("Client deleted."); go("#clients"); }));
-  if (!j.scan) return page(head, el("div.sheet", {}, el("aside", {}, j.photo && el("img.ref", { src: j.photo, alt: "Style reference" }), figure("front", j.measures)), el("section", {}, el("h2", {}, "Send the scan link"), el("p", {}, "Your client opens it on their phone, scans, and sends back a results link. Open that link in this browser and the sheet fills in."), sendRow(), el("h2", {}, "It will measure"), el("ul.need", {}, j.measures.map((k) => el("li", {}, MEASURES[k][0]))), el("button.link", { type: "button", onclick: paste }, "I have a results link"), more)));
+  const wa = (t, c) => el("a." + c, { href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, t), cp = () => el("button.btn.second", { type: "button", onclick: () => copy(link, "Scan link copied.") }, "Copy scan link");
+  const here = () => el("a.link", { href: link, target: "_blank", rel: "noopener" }, "Scan on this phone");
+  const kill = () => danger("Delete client", "Tap again to delete for good", async () => { await remove("jobs", id); toast("Client deleted."); go("#clients"); });
+  const head = (side) => el("div.head.who", {}, j.photo && el("img", { src: j.photo, alt: "Style reference" }), el("div", {}, el("h1", {}, j.client || "Unnamed client"), el("p", {}, j.style || "No style name")), side);
+  if (!j.scan) return page(el("div.narrow", {}, head(), el("p", {}, "Send this link to your client. When they send their results back, open that message's link here."), el("div.stack", {}, wa("Send on WhatsApp", "btn"), cp(), here()),
+    el("details.fold", {}, el("summary", {}, el("span", {}, `${j.measures.length} measurements`), el("b", {}, "See")), el("p", {}, j.measures.map((k) => MEASURES[k][0]).join(", ") + ".")), el("div.quiet", {}, el("button.link", { type: "button", onclick: paste }, "Paste a results message"), kill())));
 
   const u = unit(), { values, spread, warn, height, time } = j.scan, res = Object.fromEntries(j.measures.map((k) => [k, check(k, values[k], spread[k], warn, j.features.fit)]));
-  const flagged = () => new Set(j.measures.filter((k) => !res[k].ok && j.tape[k] == null)), fig = el("div"), sum = el("p.sum", { role: "status" }), approve = el("button.btn", { type: "button", onclick: async () => { j.status = j.status === "approved" ? "scanned" : "approved"; await save(); refresh(); toast(j.status === "approved" ? "Sheet approved." : "Sheet reopened."); } });
-  const refresh = () => { const f = flagged(); fig.replaceChildren(figure("front", j.measures, f)); sum.textContent = f.size ? `${f.size} of ${j.measures.length} measurements should be taped before you cut. Scans are not precise enough on these for a ${j.features.fit} fit.` : "Every measurement on this sheet is taped or within range for this fit."; sum.className = f.size ? "sum todo" : "sum"; approve.textContent = j.status === "approved" ? "Reopen sheet" : f.size ? "Approve anyway" : "Approve sheet"; };
-  const rows = j.measures.map((k) => {
-    const [label, how] = MEASURES[k], ease = () => j.ease[k] ?? easeFor(k, j.features), body = () => j.tape[k] ?? values[k];
-    const cut = el("td.cut", { "data-l": "Cut to" }), tr = el("tr", { onmouseenter: () => hot(k, true), onmouseleave: () => hot(k, false), onfocusin: () => hot(k, true), onfocusout: () => hot(k, false) });
-    const tape = el("input", { id: "t-" + k, inputMode: "decimal", value: show(j.tape[k], u), "aria-label": `${label}, tape measurement`, onchange: async () => { const v = parse(tape.value, u); if (tape.value.trim() && (v == null || v <= 0 || v > 300)) { toast(`Enter ${label.toLowerCase()} as a number.`); tape.value = show(j.tape[k], u); return; } if (v == null) delete j.tape[k]; else j.tape[k] = v; paint(); refresh(); await save(); } });
-    const ez = el("input", { id: "e-" + k, inputMode: "decimal", value: show(ease(), u), "aria-label": `${label}, ease`, onchange: async () => { const v = parse(ez.value, u); if (v == null) delete j.ease[k]; else j.ease[k] = v; ez.value = show(ease(), u); paint(); await save(); } });
-    const why = el("p.why"), state = el("span.tag");
-    const paint = () => { const need = !res[k].ok && j.tape[k] == null; tr.className = need ? "flag" : ""; state.textContent = j.tape[k] != null ? "Taped" : need ? "Tape" : ""; state.hidden = !state.textContent; const gap = j.tape[k] != null && values[k] != null ? j.tape[k] - values[k] : null; why.textContent = gap != null ? (Math.abs(gap) < 0.05 ? "Matches the scan" : `Scan was ${show(Math.abs(gap), u) || 0} ${u} ${gap > 0 ? "under" : "over"}`) : need ? res[k].why.replace(/([\d.]+) cm$/, (_, n) => `${show(+n, u)} ${u}`) : ""; cut.textContent = body() == null ? "" : cutTo(body(), ease(), u); };
-    tr.append(el("th", { scope: "row" }, el("span.lab", {}, label, state), el("details", {}, el("summary", {}, "How to tape it"), how), why), el("td", { "data-l": "Scan" }, values[k] == null ? "None" : show(values[k], u)), el("td", { "data-l": "Tape" }, tape), el("td", { "data-l": "Ease" }, ez), cut); paint(); return tr;
-  });
+  const ease = (k) => j.ease[k] ?? easeFor(k, j.features), body = (k) => j.tape[k] ?? values[k], open = (k) => !res[k].ok && j.tape[k] == null;
+  const fig = el("aside"), title = el("h2"), approve = el("button.btn", { type: "button", onclick: async () => { j.status = j.status === "approved" ? "scanned" : "approved"; await save(); refresh(); toast(j.status === "approved" ? "Sheet approved." : "Sheet reopened."); } });
+  const refresh = () => { const left = j.measures.filter(open); fig.replaceChildren(figure("front", j.measures, new Set(left))); title.textContent = left.length ? `Tape ${left.length === 1 ? "this one" : `these ${left.length}`} before cutting` : "All taped"; title.classList.toggle("todo", !!left.length); approve.textContent = j.status === "approved" ? "Reopen sheet" : left.length ? "Approve anyway" : "Approve sheet"; };
   const hot = (k, on) => fig.querySelector(`[data-k="${k}"]`)?.classList.toggle("hot", on);
+  const number = (k, kind, label) => el("input", { id: `${kind === "tape" ? "t" : "e"}-${k}`, inputMode: "decimal", autocomplete: "off", "aria-label": `${MEASURES[k][0]}, ${label}` });
+  const row = (k, flagged) => {
+    const [label, how] = MEASURES[k], tape = number(k, "tape", "tape measurement"), ez = number(k, "ease", "ease"), sub = el("span.sub"), cut = el("strong.cut"), li = el("li", { onmouseenter: () => hot(k, true), onmouseleave: () => hot(k, false), onfocusin: () => hot(k, true), onfocusout: () => hot(k, false) });
+    tape.value = show(j.tape[k], u); ez.value = show(ease(k), u); if (flagged) tape.placeholder = "Tape";
+    const paint = () => {
+      const gap = j.tape[k] != null && values[k] != null ? j.tape[k] - values[k] : null, why = open(k) && res[k].why.replace(/^Tape this: /, "").replace(/([\d.]+) cm$/, (_, n) => `${show(+n, u)} ${u}`);
+      sub.textContent = gap != null ? `Taped. ${Math.abs(gap) < 0.05 ? "Matches the scan" : `Scan was ${show(Math.abs(gap), u)} ${u} ${gap > 0 ? "under" : "over"}`}` : j.tape[k] != null ? "Taped" : flagged ? (values[k] == null ? "Not seen in the scan" : `Scan ${show(values[k], u)}${why ? `, ${why}` : ""}`) : "";
+      cut.textContent = cutTo(body(k), ease(k), u) || "–"; li.classList.toggle("unsure", open(k));
+    };
+    tape.addEventListener("change", async () => { const v = parse(tape.value, u); if (tape.value.trim() && (v == null || v <= 0 || v > 300)) { toast(`Enter ${label.toLowerCase()} as a number.`); tape.value = show(j.tape[k], u); return; } if (v == null) delete j.tape[k]; else j.tape[k] = v; paint(); refresh(); await save(); });
+    ez.addEventListener("change", async () => { const v = parse(ez.value, u); if (v == null) delete j.ease[k]; else j.ease[k] = v; ez.value = show(ease(k), u); paint(); await save(); });
+    const more = el("div.detail", { id: "d-" + k, hidden: true }, el("p", {}, how + "."), el("div.nums", {}, el("div", {}, el("span", {}, "Scan"), el("b", {}, show(values[k], u) || "None")), flagged ? null : el("label", {}, el("span", {}, "Tape"), tape), el("label", {}, el("span", {}, "Ease"), ez)));
+    const btn = el("button.lab", { type: "button", "aria-expanded": "false", "aria-controls": "d-" + k, onclick: () => { more.hidden = !more.hidden; btn.setAttribute("aria-expanded", String(!more.hidden)); } }, el("span", {}, label), sub);
+    li.append(el("div.line", {}, btn, flagged ? tape : null, cut), more); paint(); return li;
+  };
+  // Rows keep their group while you type; taped rows move down the next time the sheet opens.
+  const todo = j.measures.filter(open), rest = j.measures.filter((k) => !open(k)), risk = risky(j.features);
   const notes = el("textarea", { id: "notes", rows: 3, value: j.notes || "", onchange: () => { j.notes = notes.value; save(); } });
   const add = el("select", { id: "add", onchange: async () => { if (!add.value) return; j.measures = ORDER.filter((k) => k === add.value || j.measures.includes(k)); await save(); sheet(id); } }, el("option", { value: "" }, "Choose"), ORDER.filter((k) => !j.measures.includes(k)).map((k) => el("option", { value: k }, MEASURES[k][0])));
-  const lines = () => [["Measurement", `Body (${u})`, "Source", `Ease (${u})`, `Cut to (${u})`], ...j.measures.map((k) => { const b = j.tape[k] ?? values[k], e = j.ease[k] ?? easeFor(k, j.features); return [MEASURES[k][0], show(b, u), j.tape[k] != null ? "tape" : res[k].ok ? "scan" : "scan, check with tape", show(e, u), cutTo(b, e, u)]; })];
+  const lines = () => [["Measurement", `Body (${u})`, "Source", `Ease (${u})`, `Cut to (${u})`], ...j.measures.map((k) => [MEASURES[k][0], show(body(k), u), j.tape[k] != null ? "tape" : res[k].ok ? "scan" : "scan, check with tape", show(ease(k), u), cutTo(body(k), ease(k), u)])];
   const csv = () => { const safe = (v) => { v = String(v); if (/^[=+\-@\t]/.test(v) && !/^-?[\d.]+$/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }; save_file(`${(j.client || "client").replace(/[^\p{L}\p{N}]+/gu, "-")}-measurements.csv`, "\ufeff" + [["Client", j.client], ["Style", j.style], [], ...lines()].map((r) => r.map(safe).join(",")).join("\r\n"), "text/csv"); };
-  const warnRisk = risky(j.features);
-  page(head, el("div.sheet", {}, el("aside", {}, j.photo && el("img.ref", { src: j.photo, alt: "Style reference" }), fig, el("p.hint", {}, `Scanned ${day(time)}. Height given as ${show(height, u)} ${u}.`)),
-    el("section", {}, sum, warnRisk && el("p.risk", {}, warnRisk), warn.some((w) => NOTES[w]) ? el("ul.notes", {}, warn.map((w) => NOTES[w] && el("li", {}, NOTES[w]))) : null,
-      el("table.main", {}, el("thead", {}, el("tr", {}, ["Measurement", "Scan", "Tape", "Ease", "Cut to"].map((t) => el("th", { scope: "col" }, t)))), el("tbody", {}, rows)),
-      el("p.hint", {}, `All sizes in ${u === "in" ? "inches" : "centimetres"}. Scans are estimates. A tape value replaces the scan. Ease is a starting suggestion, so change it to suit your fabric and block.`),
-      field("Add a measurement", add), field("Notes", notes), el("div.send", {}, approve, el("button.btn.second", { type: "button", onclick: () => print() }, "Print"), el("button.btn.second", { type: "button", onclick: csv }, "Save spreadsheet (CSV)")), el("details", {}, el("summary", {}, "Scan again"), sendRow()), more)));
+  const paper = el("div.paper"), draft = () => { const [h, ...b] = lines(); paper.replaceChildren(el("h1", {}, j.client || "Unnamed client"), el("p", {}, `${j.style}. Scanned ${day(time)}.`), el("table.plain", {}, el("thead", {}, el("tr", {}, h.map((t) => el("th", {}, t)))), el("tbody", {}, b.map((r) => el("tr", {}, r.map((t, i) => el(i ? "td" : "th", {}, t)))))), j.notes ? el("p", {}, j.notes) : ""); }; onbeforeprint = draft;
+  const caveats = [...new Set(warn)].map((w) => NOTES[w]).filter(Boolean);
+  page(head(unitPick(() => sheet(id))), el("div.sheet", {}, el("section", {},
+    todo.length ? [title, risk && el("p.hint", {}, risk), el("ul.rows", { "aria-label": "Tape before cutting" }, todo.map((k) => row(k, true)))] : null,
+    rest.length ? [el("div.cols", {}, el("h2", {}, todo.length ? "Ready to use" : "All ready to use"), el("span", {}, `Cut to, ${u}`)), el("ul.rows", { "aria-label": "Ready to use" }, rest.map((k) => row(k, false)))] : null,
+    el("p.hint", {}, "Sizes include ease. Tap a measurement to see the scan or change it."),
+    el("details.fold", { open: !!j.notes }, el("summary", {}, el("span", {}, "Notes"), el("b", {}, "Open")), notes),
+    el("details.fold", {}, el("summary", {}, el("span", {}, "More"), el("b", {}, "Open")), el("div.stack", {}, el("button.btn.second", { type: "button", onclick: csv }, "Save spreadsheet (CSV)"), wa("Ask for another scan", "btn.second"), cp()), field("Add a measurement", add), el("p.hint", {}, `Scanned ${day(time)}. Height given as ${show(height, u)} ${u}. ${caveats.join(" ")}`), kill())), fig),
+    el("div.dock", {}, approve, el("button.btn.second", { type: "button", onclick: () => { draft(); print(); } }, "Print")), paper);
   refresh();
 }
 function save_file(name, data, type) { const a = el("a", { href: URL.createObjectURL(new Blob([data], { type })), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }

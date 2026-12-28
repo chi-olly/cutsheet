@@ -20,37 +20,29 @@ function start() {
   if (!req) return page(el("section.pad", {}, el("h1", {}, "This scan link is incomplete"), el("p", {}, "Ask your designer to send it again, then open the whole link. If you are the designer, create a request first."), el("a.btn", { href: "index.html" }, "Open Cutsheet")));
   ready().catch(() => {});
   const err = el("p.err", { role: "alert" });
-  const unit = el("select", { id: "hu", onchange: () => swap() }, el("option", { value: "ft" }, "Feet and inches"), el("option", { value: "cm" }, "Centimetres"));
-  const ft = el("input", { id: "ft", inputMode: "numeric", placeholder: "5", ariaLabel: "Feet" }), inn = el("input", { id: "in", inputMode: "decimal", placeholder: "6", ariaLabel: "Inches" }), cm = el("input", { id: "cm", inputMode: "decimal", placeholder: "168", ariaLabel: "Height in centimetres" });
+  let cmOn = false; const ft = el("input", { id: "ft", inputMode: "numeric", placeholder: "5", "aria-label": "Feet" }), inn = el("input", { id: "in", inputMode: "decimal", placeholder: "6", "aria-label": "Inches" }), cm = el("input", { id: "cm", inputMode: "decimal", placeholder: "168", "aria-label": "Height in centimetres" });
   const fts = el("div.pair", {}, ft, el("span", {}, "ft"), inn, el("span", {}, "in")), cms = el("div.pair", { hidden: true }, cm, el("span", {}, "cm"));
-  const swap = () => { fts.hidden = unit.value !== "ft"; cms.hidden = unit.value === "ft"; };
-  const name = el("input", { id: "name", autocomplete: "name", value: S.name || req.client });
-  page(el("section.hero", {}, el("div.pad", {}, el("h1", {}, `Get measured${req.style ? " for your " + req.style : ""}`), el("p", {}, `${req.designer || "Your designer"} needs your measurements. You will take a front and a side photo, twice. It takes about three minutes.`))),
+  const swap = el("button.link", { type: "button", id: "hu", onclick: () => { cmOn = !cmOn; fts.hidden = cmOn; cms.hidden = !cmOn; swap.textContent = cmOn ? "Use feet and inches" : "Use centimetres"; } }, "Use centimetres");
+  const name = el("input", { id: "name", autocomplete: "name", value: S.name });
+  page(el("section.hero", {}, el("div.pad", {}, el("h1", {}, req.client ? `Hello ${req.client}` : "Get measured"), el("p", {}, `${req.designer || "Your designer"} needs your measurements${req.style ? ` for: ${req.style}` : ""}. It takes about three minutes.`))),
     el("form.pad", { onsubmit: (e) => { e.preventDefault();
-      const h = unit.value === "cm" ? parseFloat(cm.value) : (parseFloat(ft.value) || 0) * 30.48 + (parseFloat(inn.value) || 0) * 2.54;
+      const h = cmOn ? parseFloat(cm.value) : (parseFloat(ft.value) || 0) * 30.48 + (parseFloat(inn.value) || 0) * 2.54;
       if (!(h >= 120 && h <= 220)) { err.textContent = "Enter your height without shoes, between 120 and 220 cm (4 ft to 7 ft 2 in)."; return; }
-      S.height = h; S.name = name.value.trim(); prepare(); } },
-      el("label", { htmlFor: "name" }, "Your name"), name,
-      el("label", { htmlFor: "hu" }, "Your height, without shoes"), unit, fts, cms,
-      el("p.hint", {}, "Every size is worked out from this, so measure it if you are unsure. Stand against a wall, mark the top of your head and measure to the floor."), err,
-      el("button.btn", {}, "Next"),
-      el("p.hint", {}, "Your photos stay on this phone and are discarded after measuring. Only the measurements are sent, and only when you press send.")));
+      S.height = h; S.name = req.client || name.value.trim(); prepare(); } },
+      req.client ? null : [el("label", { htmlFor: "name" }, "Your name"), name],
+      el("div.tall", {}, el("h2", {}, "How tall are you, without shoes?"), fts, cms, swap),
+      el("details", {}, el("summary", {}, "I'm not sure"), el("p.hint", {}, "Every size depends on this, so measure it. Stand against a wall, mark the top of your head, then measure from the mark to the floor.")), err,
+      el("button.btn", {}, "Next"), el("p.hint", {}, "Your photos never leave this phone.")));
 }
 
 function prepare() {
   const err = el("p.err", { role: "alert" }), go = el("button.btn", { type: "button", onclick: () => camera(go, err) }, "Start the camera");
   page(el("section.pad", {}, el("h1", {}, "Get ready"),
-    el("ul.ready", {},
-      el("li", {}, el("b", {}, "Wear something fitted."), " Leggings or cycling shorts with a close vest or T-shirt. Loose clothes add centimetres."),
-      el("li", {}, el("b", {}, "Shoes off, hair low."), " Remove caps and headwraps, and tie hair down or back so your neck shows."),
-      el("li", {}, el("b", {}, "Stand the phone upright"), " on a table at about waist height, screen facing you. Lean it as little as you can."),
-      el("li", {}, el("b", {}, "Step back about 2 to 3 metres"), " in a bright room, with a plain wall behind you and nobody else in view."),
-      el("li", {}, el("b", {}, "Turn the volume up."), " A voice tells you what to do and the photos take themselves.")),
-    el("div.poses", {}, el("figure", {}, figure("front"), el("figcaption", {}, "Front: arms out, feet apart")), el("figure", {}, figure("side"), el("figcaption", {}, "Side: arms straight ahead"))),
-    err, go,
-    el("details", {}, el("summary", {}, "Use two photos instead"), photos()),
-    el("button.link", { type: "button", onclick: start }, "Back")));
+    el("ul.ready", {}, [["Fitted clothes", "no shoes, cap or headwrap"], ["Phone upright", "at waist height, facing you"], ["2 to 3 metres back", "bright room, plain wall"], ["Volume up", "a voice guides you"]].map(([a, b]) => el("li", {}, el("b", {}, a), el("span", {}, b)))),
+    el("div.poses", {}, el("figure", {}, figure("front"), el("figcaption", {}, "Front")), el("figure", {}, figure("side"), el("figcaption", {}, "Side"))),
+    err, go, el("div.quiet", {}, el("button.link", { type: "button", onclick: upload }, "Use two photos instead"), el("button.link", { type: "button", onclick: start }, "Back"))));
 }
+const upload = () => page(el("section.pad", {}, el("h1", {}, "Use two photos"), photos(), el("button.link", { type: "button", onclick: prepare }, "Back")));
 
 function photos() {
   const pick = {}, err = el("p.err", { role: "alert" }), file = (k, t) => el("label.file", {}, t, el("input", { type: "file", accept: "image/*", onchange: (e) => { pick[k] = e.target.files[0]; } }));
@@ -179,9 +171,8 @@ async function finish() {
   const send = req.phone ? el("a.btn", { href: `https://wa.me/${req.phone}?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, "Send on WhatsApp") : navigator.share ? el("button.btn", { type: "button", onclick: () => navigator.share({ text: msg }).catch(() => {}) }, "Send to your designer") : el("a.btn", { href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, "Send on WhatsApp");
   page(el("section.hero", {}, el("div.pad", {}, el("h1", {}, big > 2 ? "Your two scans don't match well" : "You're measured"), el("p", {}, big > 2 ? "You may have moved, or your clothes shifted. Scan again for a better result, or send this one and your designer will check it." : `${req.designer || "Your designer"} hasn't received anything yet. Send your measurements to finish.`))),
     el("section.pad", {}, big > 2 ? el("button.btn", { type: "button", onclick: prepare }, "Scan again") : null, send, el("button.btn.second", { type: "button", onclick: copy }, "Copy the link instead"), box, said,
-      el("p.hint", {}, "Anyone with the link can read your name, height and measurements, so send it only to your designer."),
-      warn.size ? el("ul.notes", {}, [...warn].map((w) => NOTES[w] && el("li", {}, NOTES[w]))) : null,
-      el("details", {}, el("summary", {}, "See what will be sent"), el("table.plain", {}, el("tbody", {}, ORDER.filter((k) => values[k] != null).map((k) => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0]), el("td", {}, `${values[k].toFixed(1)} cm`), el("td", {}, `${(values[k] / 2.54).toFixed(1)} in`)))))),
+      el("p.hint", {}, "Send it only to your designer. Anyone with the link can read your name, height and measurements."),
+      el("details", {}, el("summary", {}, "See what will be sent"), warn.size ? el("ul.notes", {}, [...warn].map((w) => NOTES[w] && el("li", {}, NOTES[w]))) : null, el("table.plain", {}, el("tbody", {}, ORDER.filter((k) => values[k] != null).map((k) => el("tr", {}, el("th", { scope: "row" }, MEASURES[k][0]), el("td", {}, `${values[k].toFixed(1)} cm`), el("td", {}, `${(values[k] / 2.54).toFixed(1)} in`)))))),
       big > 2 ? null : el("button.link", { type: "button", onclick: prepare }, "Scan again")));
   window.__result = { values, spread, warn: [...warn], link };
 }
