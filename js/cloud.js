@@ -43,7 +43,7 @@ const account = (body, t) => send("/functions/v1/account", { method: "POST", bod
 export async function signIn(email, password) {
   let o; try { o = await send("/auth/v1/token?grant_type=password", { method: "POST", body: { email: email.trim(), password } }); }
   catch (e) { throw e.code === "invalid_credentials" || e.status === 400 ? fail("That email and password don't match. New here? Create an account first.", 400) : e.status === 429 ? fail("Too many tries. Wait a few minutes, then try again.", 429) : e; }
-  const [d] = await send(`/rest/v1/designers?user_id=eq.${o.user.id}&select=name,handle,phone,about,client_tries`, { token: o.access_token });
+  const [d] = await send(`/rest/v1/designers?user_id=eq.${o.user.id}&select=name,handle,phone,about,client_tries,share_sizes`, { token: o.access_token });
   if (!d) throw fail("This account has no designer profile.");
   const admin = await send("/rest/v1/rpc/am_admin", { method: "POST", body: {}, token: o.access_token });
   keep({ id: o.user.id, email: o.user.email, ...d, admin: admin === true, ...fromAuth(o) }); setting.set("designer", d.name); setting.set("phone", d.phone);
@@ -55,6 +55,9 @@ export async function reset(b) { await account({ do: "reset", ...b }); await sig
 export async function signOut() { const m = me(); setting.set("me", "null"); setting.set("designer", ""); setting.set("phone", ""); if (m?.access) await send("/auth/v1/logout?scope=local", { method: "POST", token: m.access }).catch(() => {}); }
 export const erase = async (password) => account({ do: "delete", password }, await token());
 export async function saveProfile(p) { await mine(`/rest/v1/designers?user_id=eq.${me().id}`, { method: "PATCH", body: p, headers: { prefer: "return=minimal" } }); keep({ ...me(), ...p }); if (p.name) { setting.set("designer", p.name); setting.set("phone", p.phone); } }
+
+export const sharesSizes = async () => { const [d] = await mine(`/rest/v1/designers?user_id=eq.${me().id}&select=share_sizes`), on = d?.share_sizes === true; keep({ ...me(), share_sizes: on }); return on; };
+export const scansLearn = async () => mine("/rest/v1/rpc/what_scans_learn", { method: "POST", body: {} });
 
 // ---------- a designer's own records ----------
 export async function listing(table) {

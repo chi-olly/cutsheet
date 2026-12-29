@@ -98,3 +98,4 @@ table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:600}.pl
 .code{background:var(--soft);padding:12px 14px;font-weight:700;overflow-wrap:anywhere;user-select:all}.report{padding:14px 0}.fold form.narrow{max-width:none}.risk a{color:var(--key)}
 @media(prefers-reduced-motion:no-preference){.cloth img{transition:opacity .4s}}
 @media print{body>*:not(main),main>*:not(.paper){display:none!important}main{padding:0!important}.paper{display:block}}
+.lesson{background:var(--soft);padding:12px 14px;margin:14px 0}.lesson p{margin:0 0 6px}

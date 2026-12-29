@@ -12,7 +12,7 @@ async function jpeg(url, most, q = 0.82) {
   for (; ; q -= 0.15) { const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q)); if (b && (b.size < 650000 || q < 0.3)) return b; if (!b) throw new Error("bad picture"); }
 }
 
-export const addScan = (job, r) => { if (!job.client) job.client = r.client; job.scan = { values: r.values, spread: r.spread, warn: r.warn, height: r.height, time: r.time }; job.status = "scanned"; job.updated = Date.now(); return job; };
+export const addScan = (job, r) => { if (!job.client) job.client = r.client; job.scan = { values: r.values, spread: r.spread, warn: r.warn, height: r.height, time: r.time, ...(r.agreed ? { agreed: true } : {}) }; job.status = "scanned"; job.updated = Date.now(); return job; };
 // Takes in sizes clients have sent. The server's copy is cleared only once the record itself has been saved there.
 async function collect(same) {
   let got = false;

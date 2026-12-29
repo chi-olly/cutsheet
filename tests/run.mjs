@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { guide, leanFrom } from "../js/pose.js";
 import { partFor, suggest, measuresFor, FEATURES, BLANK, MEASURES, easeFor } from "../js/styles.js";
-import { requestLink, readRequest, resultLink, readResult, normalPhone, codeLink, codeIn } from "../js/link.js";
+import { requestLink, readRequest, resultLink, readResult, normalPhone, codeLink, codeIn, packResult, unpackResult, unpack } from "../js/link.js";
 import { check, SIM_ERROR } from "../js/confidence.js";
 let n = 0; const t = (name, f) => { f(); n++; console.log("ok", name); };
 const lm = (o = {}) => { const p = Array.from({ length: 33 }, () => ({ x: 270, y: 200, v: 1 })); const s = (i, x, y) => (p[i] = { x, y, v: 1 }); s(2, 280, 130); s(5, 260, 130); s(11, 320, 220); s(12, 220, 220); s(13, 370, 290); s(14, 170, 290); s(15, 410, 340); s(16, 130, 340); s(23, 300, 400); s(24, 240, 400); s(25, 315, 550); s(26, 225, 550); for (const [i, x] of [[27, 325], [28, 215], [29, 325], [30, 215], [31, 328], [32, 212]]) s(i, x, i < 29 ? 700 : 720); for (const k in o) p[k] = { v: 1, ...p[k], ...o[k] }; return { lm: p, w: 540, h: 960 }; };
@@ -42,4 +42,5 @@ t("half-body poses", () => {
 t("lower-body poses need no head", () => { const p = { part: "lower" }, gone = { 2: { y: -40, v: 0 }, 5: { y: -40, v: 0 } }; assert.equal(guide("front", lm(gone)).ok, false); assert.ok(guide("front", lm(gone), null, p).ok); assert.equal(guide("front", lm({ ...gone, 11: { y: 5 }, 12: { y: 5 } }), null, p).id, "back"); assert.equal(guide("front", lm({ ...gone, 31: { y: 958 } }), null, p).id, "feet"); assert.ok(check("waist", 80, 0.2, ["lower"], "regular").ok); });
 t("slightly low arms pass only when made easy", () => { const s = side({ 13: { x: 350, y: 268 }, 14: { x: 348, y: 270 } }); assert.equal(guide("side", s).id, "reach"); assert.ok(guide("side", s, null, { easy: true }).ok); });
 t("half-body sizes are trusted less", () => { assert.ok(check("hip", 100, 0.3, [], "regular").ok); assert.ok(!check("hip", 100, 0.3, ["upper"], "regular").ok); assert.ok(check("waist", 80, 0.3, ["upper"], "loose").ok); assert.ok(!check("bust", 90, 0.3, ["upper"], "loose").ok); });
+t("sharing sizes is only marked when the client agreed", () => { const r = { id: "abcdef", client: "A", style: "x", cut: "w", measures: ["waist"], features: BLANK, height: 170, time: 1, warn: [], values: { waist: 80 } }; assert.equal(unpackResult(packResult(r)).agreed, false); assert.equal(unpackResult(packResult({ ...r, agreed: true })).agreed, true); assert.equal(unpack({}).ask, false); assert.equal(unpack({ k: true }).ask, true); });
 console.log(n, "passed");
