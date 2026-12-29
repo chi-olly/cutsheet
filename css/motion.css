@@ -13,6 +13,8 @@
 @keyframes join{from{transform:translate(var(--x,0),var(--y,0)) rotate(var(--r,0deg));opacity:var(--o,0)}}
 @keyframes stitch-down{from{clip-path:inset(0 -4px 100%)}to{clip-path:inset(0 -4px 0)}}
 @keyframes stitch-along{from{clip-path:inset(-4px 100% -4px 0)}to{clip-path:inset(-4px 0)}}
+/* moving between pages */
+@keyframes turn{from{opacity:.35;transform:translateY(5px)}}.turn{animation:turn .2s ease-out}
 /* opening: two halves of the pattern and the name meet at the dress form */
 .stage::before,.stage::after,.word span{animation:join 1.1s var(--settle) backwards;--o:1}
 .stage::before{--x:-34px;--r:-.5deg}.stage::after{--x:34px;--r:.5deg}

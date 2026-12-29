@@ -1,21 +1,22 @@
 import { el, $ } from "./dom.js";
 import { setting } from "./store.js";
 import { readRequest, resultLink, packResult, unpack, codeIn } from "./link.js";
-import { MEASURES, ORDER, halfBody } from "./styles.js";
+import { MEASURES, ORDER, partFor } from "./styles.js";
 import { openScan, sendScan } from "./cloud.js";
 import { measure } from "./measure.js";
 import { NOTES } from "./confidence.js";
 import { guide, moved, leanFrom } from "./pose.js";
 import { figure } from "./figure.js";
 
-let req = null, code = "", half = false; const app = $("#app"), stage = $("#stage"), video = $("#cam"), over = $("#over");
+let req = null, code = "", part = "full"; const app = $("#app"), stage = $("#stage"), video = $("#cam"), over = $("#over");
 const S = { height: null, name: "", stream: null, lean: null, leanAt: 0, shots: [], muted: setting.get("mute") === "1", stop: false, lock: null };
 const page = (...k) => { app.replaceChildren(...k.flat(9).filter(Boolean)); scrollTo(0, 0); const h = $("h1", app); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (a) => { const s = a.filter(Number.isFinite).sort((p, q) => p - q), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
 
-let tracker; // loaded early so the wait happens while the person reads
-const ready = () => (tracker ??= import("./tracker.js").then(async (t) => { await t.loadTracker("VIDEO"); return t; }).catch((e) => { tracker = null; throw e; }));
+let tracker, done = 0; // loaded early so the wait happens while the person reads
+const percent = () => `Getting the scanner ready, ${Math.min(99, Math.round(done * 100))}%`;
+const ready = () => (tracker ??= import("./tracker.js").then(async (t) => { await t.loadTracker("VIDEO", (k) => { done = k; document.querySelectorAll(".loading").forEach((n) => { n.textContent = percent(); }); }); done = 1; document.querySelectorAll(".loading").forEach((n) => { n.textContent = "The scanner is ready."; }); return t; }).catch((e) => { tracker = null; throw e; }));
 
 // A client whose link arrived broken can type the code from the message instead of being sent to a sign-in page.
 function askCode(why = "") {
@@ -25,6 +26,7 @@ function askCode(why = "") {
     el("label", { htmlFor: "code" }, "Scan code"), c, err, el("button.btn", {}, "Continue"), el("div.quiet", {}, el("a.link", { href: "index.html#clients" }, "I'm the designer"))));
 }
 async function begin() {
+  if (codeIn(location.hash) || readRequest(location.hash)) ready().catch(() => {}); // the download starts while the request is still opening
   code = ""; req = readRequest(location.hash);
   if (!req) {
     const v = codeIn(location.hash); if (!v) return askCode();
@@ -32,9 +34,10 @@ async function begin() {
     try { req = unpack(await openScan(v)); } catch (e) { return page(el("section.pad", {}, el("h1", {}, "Your scan could not be opened"), el("p", {}, e.message), el("button.btn", { type: "button", onclick: begin }, "Try again"))); }
     if (!req) return askCode("That code isn't right, or it has run out. Check it, or ask your designer for a new link."); code = v;
   }
-  half = halfBody(req.measures); start();
+  part = partFor(req.measures); start();
 }
-const hands = () => req.measures.some((k) => ["wrist", "forearm", "sleeve"].includes(k)), need = () => ({ half, hands: hands() });
+const hands = () => req.measures.some((k) => ["wrist", "forearm", "sleeve"].includes(k)), need = () => ({ part, hands: part !== "upper" || hands() });
+const SHOWS = { upper: "from your head to the middle of your thighs", lower: "from your shoulders to your feet", full: "from head to feet" }, feet = () => (part === "upper" ? "" : ", feet apart");
 
 function start() {
   ready().catch(() => {});
@@ -56,10 +59,10 @@ function start() {
 
 function prepare() {
   const err = el("p.err", { role: "alert" }), go = el("button.btn", { type: "button", onclick: () => camera(go, err) }, "Start the camera");
-  page(el("section.pad", {}, el("h1", {}, "Get ready"), el("p", {}, half ? "Only your upper body is needed, from your head to the middle of your thighs." : "Your whole body is needed, from head to feet."),
-    el("ul.ready", {}, [["Fitted clothes", "no shoes, cap or headwrap"], ["Phone upright", "at waist height, facing you"], half ? [hands() ? "About 2 metres back" : "1 to 2 metres back", "bright room, plain wall"] : ["2 to 3 metres back", "bright room, plain wall"], ["Volume up", "a voice guides you"]].map(([a, b]) => el("li", {}, el("b", {}, a), el("span", {}, b)))),
-    el("div.poses", {}, el("figure", {}, figure("front", [], undefined, half), el("figcaption", {}, "Front")), el("figure", {}, figure("side", [], undefined, half), el("figcaption", {}, "Side"))),
-    err, go, el("div.quiet", {}, el("button.link", { type: "button", onclick: upload }, "Use two photos instead"), halfBody(req.measures) ? el("button.link", { type: "button", onclick: () => { half = !half; prepare(); } }, half ? "Scan full length, it's more exact" : "Scan upper body only") : null, el("button.link", { type: "button", onclick: start }, "Back"))));
+  page(el("section.pad", {}, el("h1", {}, "Get ready"), el("p", {}, part === "full" ? "Your whole body is needed, from head to feet." : `Only your ${part} body is needed, ${SHOWS[part]}.${part === "lower" ? " Your face can stay out of the picture." : ""}`),
+    el("ul.ready", {}, [["Fitted clothes", "no shoes, cap or headwrap"], ["Phone upright", part === "lower" ? "a little below your waist, facing you" : "at waist height, facing you"], part === "upper" ? [hands() ? "About 2 metres back" : "1 to 2 metres back", "bright room, plain wall"] : [part === "lower" ? "About 2 metres back" : "2 to 3 metres back", "bright room, plain wall"], ["Volume up", "a voice guides you"]].map(([a, b]) => el("li", {}, el("b", {}, a), el("span", {}, b)))),
+    el("div.poses", {}, el("figure", {}, figure("front", [], undefined, part), el("figcaption", {}, "Front")), el("figure", {}, figure("side", [], undefined, part), el("figcaption", {}, "Side"))),
+    err, go, el("p.hint.loading", { role: "status" }, done === 1 ? "The scanner is ready." : percent()), el("div.quiet", {}, el("button.link", { type: "button", onclick: upload }, "Use two photos instead"), partFor(req.measures) !== "full" ? el("button.link", { type: "button", onclick: () => { part = part === "full" ? partFor(req.measures) : "full"; prepare(); } }, part !== "full" ? (part === "upper" ? "Scan full length, it's more exact" : "Scan full length instead") : `Scan ${partFor(req.measures)} body only`) : null, el("button.link", { type: "button", onclick: start }, "Back"))));
 }
 const upload = () => page(el("section.pad", {}, el("h1", {}, "Use two photos"), photos(), el("button.link", { type: "button", onclick: prepare }, "Back")));
 
@@ -81,7 +84,7 @@ function photos() {
       S.shots = [got]; S.noLean = true; finish();
     } catch (e) { err.textContent = e.name === "EncodingError" ? "That photo could not be opened. Use a JPEG or PNG." : e.message; b.disabled = false; b.textContent = "Measure from photos"; }
   } }, "Measure from photos");
-  return el("div", {}, el("p.hint", {}, `Ask someone to hold the phone upright at your waist height, 2 to 3 metres away. Use the same two poses, ${half ? "from your head to mid-thigh" : "head to toe"}.`), file("front", "Front photo"), file("side", "Side photo"), err, b);
+  return el("div", {}, el("p.hint", {}, `Ask someone to hold the phone upright at your waist height, 2 to 3 metres away. Use the same two poses, ${SHOWS[part]}.`), file("front", "Front photo"), file("side", "Side photo"), err, b);
 }
 
 // ---------- voice ----------
@@ -112,8 +115,8 @@ async function camera(btn, err) {
   } catch (e) {
     btn.disabled = false; err.textContent = { NotAllowedError: "The camera is blocked. Allow camera access for this site in your browser settings, then try again.", NotFoundError: "No camera was found on this device.", NotReadableError: "Another app is using the camera. Close it and try again.", Insecure: "This browser can't open the camera here. Open the link in Chrome or Safari, not inside another app." }[e.name] || "The camera did not start. Close other apps and try again."; return;
   }
-  btn.textContent = "Loading the body tracker…"; let t;
-  try { t = await ready(); } catch { halt(); btn.disabled = false; btn.textContent = "Start the camera"; err.textContent = "The body tracker did not download. It is about 20 MB the first time. Check your connection and try again."; return; }
+  btn.textContent = "One moment…"; let t;
+  try { t = await ready(); } catch { halt(); btn.disabled = false; btn.textContent = "Start the camera"; err.textContent = "The scanner did not download. It is about 12 MB the first time. Check your connection and try again."; return; }
   if (S.stop) return;
   video.srcObject = S.stream; await video.play(); await t.loadTracker("VIDEO");
   stage.hidden = false; document.body.classList.add("live"); over.width = video.videoWidth; over.height = video.videoHeight;
@@ -122,8 +125,8 @@ async function camera(btn, err) {
   const plan = [[0, "front"], [0, "side"], [1, "front"], [1, "side"]];
   try {
     for (let i = 0; i < plan.length; i++) {
-      const [round, pose] = plan[i]; $("#step").textContent = `Photo ${i + 1} of 4`; $("#pose").replaceChildren(figure(pose, [], undefined, half));
-      speak(i === 0 ? `Stand facing the phone. Arms out from your sides${half ? "" : ", feet apart"}.` : pose === "side" ? "Now turn sideways, and stretch both arms straight out in front." : `Once more, to check. Face the phone, arms out${half ? "" : ", feet apart"}.`, true); await wait(i ? 2600 : 1800);
+      const [round, pose] = plan[i]; $("#step").textContent = `Photo ${i + 1} of 4`; $("#pose").replaceChildren(figure(pose, [], undefined, part));
+      speak(i === 0 ? `Stand facing the phone. Arms out from your sides${feet()}.` : pose === "side" ? "Now turn sideways, and stretch both arms straight out in front." : `Once more, to check. Face the phone, arms out${feet()}.`, true); await wait(i ? 2600 : 1800);
       const got = await take(t, pose); if (!got) return; S.shots[round][pose] = got; beep(1320, 0.25);
     }
     speak("All done. You can come back to the phone.", true); halt(false); finish();
@@ -134,18 +137,20 @@ const frame = () => new Promise((r) => (video.requestVideoFrameCallback ? Promis
 
 // Waits for a good, still pose, counts down, then keeps three frames.
 async function take(t, pose) {
-  let prev = null, goodSince = 0, shown = 0, low = 0, easy = false; // easy: after 5 seconds of arms a little low, take what the person can do
+  let prev = null, goodSince = 0, shown = 0, low = 0, easy = false, bad = 0; const began = performance.now(); // easy: after 5 seconds of arms a little low, take what the person can do
   for (;;) {
     await frame(); if (S.stop) return null;
-    const now = performance.now(), r = t.trackVideo(video, now, false), g = guide(pose, r, lean(), { ...need(), easy }), still = moved(prev, r, half) < 0.09; prev = r;
+    const now = performance.now(), r = t.trackVideo(video, now, false), g = guide(pose, r, lean(), { ...need(), easy }), still = moved(prev, r, part === "upper") < 0.09, good = g.ok && still;
+    if (!good && goodSince && !(bad && now - bad > 450)) { bad ||= now; continue; } // a blip in the tracking does not restart the countdown
+    bad = 0; prev = r;
     draw(r, g.ok); if (g.id !== "reach") low = g.ok ? low : 0; else if (!low) low = now; else if (now - low > 5000) easy = true;
-    if (!g.ok || !still) { goodSince = 0; shown = 0; $("#count").textContent = ""; speak(g.ok ? "Hold still." : g.say); continue; }
+    if (!g.ok || !still) { goodSince = 0; shown = 0; $("#count").textContent = ""; speak(part === "lower" && now - began > 15000 && (g.ok || ["none", "face", "turn"].includes(g.id)) ? "Step back until the phone can see your head too, then hold still." : g.ok ? "Hold still." : g.say); continue; }
     if (!goodSince) { goodSince = now; speak("Good. Hold still.", lastSay !== "Good. Hold still."); }
     const left = 3 - Math.floor((now - goodSince - 900) / 800);
     if (now - goodSince > 900 && left > 0 && left !== shown) { shown = left; $("#count").textContent = left; beep(); }
     if (left <= 0) {
       const keep = []; $("#count").textContent = "";
-      for (let n = 0; n < 6 && keep.length < 3; n++) { await frame(); if (S.stop) return null; const q = t.trackVideo(video, performance.now(), true), l = lean(); if (q?.mask && guide(pose, q, l, { ...need(), easy }).ok) keep.push({ ...q, pitch: l?.pitch ?? 0, sensed: !!l }); }
+      for (let n = 0; n < 12 && keep.length < 3; n++) { await frame(); if (S.stop) return null; const q = t.trackVideo(video, performance.now(), true), l = lean(); if (q?.mask && guide(pose, q, l, { ...need(), easy }).ok) keep.push({ ...q, pitch: l?.pitch ?? 0, sensed: !!l }); }
       if (keep.length === 3) return keep; goodSince = 0; shown = 0;
     }
   }
@@ -155,7 +160,7 @@ const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 
 function draw(r, ok) {
   const c = over.getContext("2d"); c.clearRect(0, 0, over.width, over.height); if (!r) return;
   c.lineWidth = over.width / 90; c.lineCap = "round"; c.strokeStyle = ok ? "#ffd21f" : "#fff"; c.globalAlpha = 0.9;
-  for (const [a, b] of half ? BONES.slice(0, 8) : BONES) { c.beginPath(); c.moveTo(r.lm[a].x, r.lm[a].y); c.lineTo(r.lm[b].x, r.lm[b].y); c.stroke(); }
+  for (const [a, b] of part === "upper" ? BONES.slice(0, 8) : BONES) { c.beginPath(); c.moveTo(r.lm[a].x, r.lm[a].y); c.lineTo(r.lm[b].x, r.lm[b].y); c.stroke(); }
 }
 function halt(clear = true) {
   S.stop = clear; S.stream?.getTracks().forEach((k) => k.stop()); S.stream = null; video.srcObject = null; removeEventListener("deviceorientation", onLean);
@@ -172,7 +177,7 @@ async function finish() {
   const warn = new Set(), rounds = [];
   try {
     for (const shot of S.shots) {
-      const runs = shot.front.map((f, i) => { const s = shot.side[i % shot.side.length], m = measure(f, s, S.height, req.cut, f.pitch, s.pitch, half); if (S.noLean || !f.sensed || !s.sensed) m.warn.push("lean"); return m; });
+      const runs = shot.front.map((f, i) => { const s = shot.side[i % shot.side.length], m = measure(f, s, S.height, req.cut, f.pitch, s.pitch, part); if (S.noLean || !f.sensed || !s.sensed) m.warn.push("lean"); return m; });
       const count = {}; runs.forEach((r) => r.warn.forEach((w) => (count[w] = (count[w] || 0) + 1))); for (const w in count) if (count[w] * 2 > runs.length) warn.add(w);
       rounds.push(Object.fromEntries(ORDER.map((k) => [k, median(runs.map((r) => r.values[k] ?? NaN))]))); await wait(0);
     }
@@ -200,3 +205,4 @@ async function finish() {
   scrollTo(0, 0); window.__result = { values, spread, warn: [...warn], link };
 }
 addEventListener("hashchange", begin); begin();
+navigator.serviceWorker?.register("sw.js").catch(() => {});

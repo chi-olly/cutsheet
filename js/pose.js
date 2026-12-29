@@ -1,8 +1,10 @@
 // Decides what to tell the person, from body points alone. Pure, so it can be tested without a camera.
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-// Returns {ok, id, say}. half: only the head to mid-thigh is needed. hands: the wrists are needed too.
+// Returns {ok, id, say}. part: "upper" needs only the head to mid-thigh, "lower" only the shoulders to the feet.
+// hands: the wrists must be in view.
 // easy: accept arms a little below level, which costs little accuracy (chest 2.2 cm average error instead of 2.1).
-export function guide(want, t, lean, { half = false, hands = true, easy = false } = {}) {
+export function guide(want, t, lean, { part = "full", hands = true, easy = false } = {}) {
+  const half = part === "upper";
   const no = (id, say) => ({ ok: false, id, say });
   if (lean) {
     if (lean.pitch > 14) return no("tilt", "The phone is leaning back too far. Stand it more upright.");
@@ -18,11 +20,15 @@ export function guide(want, t, lean, { half = false, hands = true, easy = false 
     if (eye - T * 0.3 < h * 0.01) return no("head", "Your head is out of view. Step back a little.");
     if (hp.y + T * 0.45 > h * 0.985) return no("hips", "Step back until the phone can see you down to your thighs.");
     if (T < h * 0.13) return no("near", "Come a little closer.");
+  } else if (part === "lower") {
+    if (foot > h * 0.985 || !(seen(27) || seen(28))) return no("feet", "Your feet are out of view. Tilt the phone down a little, or step back.");
+    if (sh.y - T * 0.08 < h * 0.01) return no("back", "Step back until the phone can see your shoulders and your feet.");
+    if (foot - sh.y < h * 0.4) return no("near", "Come a little closer.");
   } else if (foot > h * 0.985 || top < h * 0.01 || !(seen(27) || seen(28))) {
     if (foot > h * 0.985 && top > h * 0.2) return no("feet", "Your feet are out of view. Tilt the phone down a little, or step back.");
     return no("back", "Step back. Your head and feet must both be in view.");
   }
-  if (!half && foot - top < Math.min(h, w * 1.9) * 0.5) return no("near", "Come a little closer.");
+  if (part === "full" && foot - top < Math.min(h, w * 1.9) * 0.5) return no("near", "Come a little closer.");
   const xs = (half ? (hands ? [11, 12, 15, 16] : want === "front" ? [11, 12, 13, 14] : [11, 12]) : [11, 12, 15, 16, 27, 28]).map((k) => L[k].x), lo = Math.min(...xs), hi = Math.max(...xs);
   if (lo < w * 0.015 || hi > w * 0.985) return want === "front" ? no("edge", half && !hands ? "Your arms are at the edge. Step back or move to the middle." : "Your hands are at the edge. Step back or move to the middle.") : no("edge", "Move so your hands stay in view.");
   const across = Math.abs(L[11].x - L[12].x) / T;
@@ -46,7 +52,9 @@ export function guide(want, t, lean, { half = false, hands = true, easy = false 
 // How far the body moved between two frames, relative to torso length.
 export function moved(a, b, half) {
   if (!a || !b) return 1; const T = Math.abs(a.lm[23].y - a.lm[11].y) || 1;
-  return Math.max(...(half ? [11, 12, 13, 14, 23, 24] : [11, 12, 15, 16, 23, 24, 27, 28]).map((k) => Math.hypot(a.lm[k].x - b.lm[k].x, a.lm[k].y - b.lm[k].y))) / T;
+  // The tracker sometimes swaps left and right for a moment. That is not movement.
+  const gap = (k, m) => Math.hypot(a.lm[k].x - b.lm[m].x, a.lm[k].y - b.lm[m].y), far = (f) => Math.max(...(half ? [11, 12, 13, 14, 23, 24] : [11, 12, 15, 16, 23, 24, 27, 28]).map(f)) / T;
+  return Math.min(far((k) => gap(k, k)), far((k) => gap(k, k % 2 ? k + 1 : k - 1)));
 }
 // Camera lean from the phone's orientation sensor. The front camera looks out of the screen.
 export function leanFrom(beta, gamma) {

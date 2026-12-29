@@ -16,6 +16,7 @@ input:not([type=radio],[type=checkbox],[type=file]),select,textarea{width:100%;m
 input[type=file]{width:100%;padding:8px 0}
 input::placeholder{color:#6c6f71}
 label,legend{font-weight:600}
+a,button,summary,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.btn:active,.hang:active{opacity:.8}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:10px 22px;border:0;background:var(--key);color:#fff;font-weight:700;text-decoration:none;cursor:pointer;text-align:center}
 .btn:hover{background:#3b3e40}.btn.second{background:var(--soft);color:var(--ink)}.btn.second:hover{background:var(--line)}.btn:disabled{opacity:.65;cursor:progress}
 .link{display:inline-block;background:none;border:0;padding:12px 4px;color:var(--key);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.link.red{color:var(--red)}

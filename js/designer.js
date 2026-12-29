@@ -5,7 +5,7 @@ import { me, triesLeft, helperPhone, makeScan } from "./cloud.js";
 import { sync, state, addScan, onSync, startSync } from "./sync.js";
 import { feedPage, designerPage, look, reportBox } from "./feed.js";
 import { signInPage, joinPage, forgotPage, movePage, accountBox, reportsPage, statusText } from "./account.js";
-import { MEASURES, ORDER, FEATURES, BLANK, measuresFor, suggest, easeFor, risky, halfBody } from "./styles.js";
+import { MEASURES, ORDER, FEATURES, BLANK, measuresFor, suggest, easeFor, risky, partFor } from "./styles.js";
 import { check, NOTES, SIM_ERROR } from "./confidence.js";
 import { requestLink, readResult, normalPhone, pack, codeLink } from "./link.js";
 import { figure } from "./figure.js";
@@ -110,7 +110,7 @@ async function sheet(id) {
   };
   const kill = () => danger("Delete client", "Tap again to delete for good", async () => { await remove("jobs", id); toast("Client deleted."); go("#clients"); });
   const head = (side) => el("div.head.who", {}, j.photo && el("img", { src: j.photo, alt: "Style reference" }), el("div", {}, el("h1", {}, j.client || "Unnamed client"), el("p", {}, j.style || "No style name")), side);
-  if (!j.scan) return page(el("div.narrow", {}, head(), el("p", {}, me()?.refresh ? "Send this link to your client. Their sizes appear here once they have scanned." : "Send this link to your client. When they send their results back, open that message's link here."), sending("Send on WhatsApp", "btn", true), el("p.hint", {}, halfBody(j.measures) ? "This style only needs the upper body, so the scan goes from the head to mid-thigh." : "This style needs a full-length scan, head to feet."),
+  if (!j.scan) return page(el("div.narrow", {}, head(), el("p", {}, me()?.refresh ? "Send this link to your client. Their sizes appear here once they have scanned." : "Send this link to your client. When they send their results back, open that message's link here."), sending("Send on WhatsApp", "btn", true), el("p.hint", {}, { upper: "This style only needs the upper body, so the scan goes from the head to mid-thigh.", lower: "This style only needs the lower body, so the scan goes from the shoulders to the feet.", full: "This style needs a full-length scan, head to feet." }[partFor(j.measures)]),
     el("details.fold", {}, el("summary", {}, el("span", {}, `${j.measures.length} measurements`), el("b", {}, "See")), el("p", {}, j.measures.map((k) => MEASURES[k][0]).join(", ") + ".")), el("div.quiet", {}, el("button.link", { type: "button", onclick: paste }, "Paste a results message"), kill())));
 
   const u = unit(), { values, spread, warn, height, time } = j.scan, res = Object.fromEntries(j.measures.map((k) => [k, check(k, values[k], spread[k], warn, j.features.fit)]));
@@ -273,7 +273,8 @@ async function route() {
     await ({ "#new": () => create(), "#styles": styles, "#add": addStyle, "#accuracy": accuracy, "#settings": settings, "#feed": feedPage, "#signin": signInPage, "#forgot": forgotPage, "#move": movePage, "#reports": reportsPage }[h] || clients)();
   } catch (e) { console.error(e); page(el("section.narrow", {}, el("h1", {}, "Your clients could not be loaded"), el("p", {}, "This browser is blocking storage. Turn off private browsing, then reload."))); }
 }
-addEventListener("hashchange", route); route();
+navigator.serviceWorker?.register("sw.js").catch(() => {});
+addEventListener("hashchange", () => { const a = $("#app"); a.classList.remove("turn"); void a.offsetWidth; a.classList.add("turn"); route(); }); route();
 // Redraws a list when another device changed it. Never redraws a page someone is typing on.
 onSync(async (moved) => { const h = location.hash; if (moved && h.startsWith("#job-") && $(".stack") && !$(".sheet") && (await get("jobs", h.slice(5)).catch(() => null))?.scan && h === location.hash) { toast("Their sizes have arrived."); return route(); } document.querySelectorAll(".sync").forEach((n) => { n.textContent = statusText(); }); if (moved && /^#(clients|styles)$/.test(location.hash) && !document.activeElement?.matches?.("input,textarea,select")) route(); });
 const whose = me()?.id; addEventListener("storage", (e) => { if (e.key === "cs.me" && me()?.id !== whose) location.reload(); });

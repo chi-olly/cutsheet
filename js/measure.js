@@ -1,7 +1,7 @@
 // Turns two body outlines (front and side) plus a real height into measurements in centimetres.
 // Pure functions: no camera, no page, so the same code runs in the tests.
 import { CAL } from "./calibration.js";
-import { UPPER } from "./styles.js";
+import { UPPER, LOWER } from "./styles.js";
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -19,7 +19,7 @@ export function ellipse(w, d) {
 export class View {
   constructor(track, pitch = 0) {
     const { w, h, mask, mw, mh, lm } = track;
-    Object.assign(this, { mask, mw, mh });
+    Object.assign(this, { mask, mw, mh, headless: !!track.headless });
     const f = Math.max(w, h) / 2 / Math.tan((CAL.fov * Math.PI) / 360), t = (pitch * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
     this.sx = w / mw; this.sy = h / mh; this.cx = w / 2; this.cy = h / 2;
     this.k = (y) => 1 / (c + (s * (y - h / 2)) / f);                        // sideways stretch at picture row y
@@ -63,12 +63,17 @@ export class View {
   }
 }
 
-// Half-body scans show no feet, so the feet are placed where an average body of this eye-to-hip length has them.
-// People's proportions differ, which makes every half-body size less certain than a full-body one.
-export function plant(track, view) {
-  const lm = track.lm.map((p) => ({ ...p })), hp = mid(lm[23], lm[24]).y, foot = hp + CAL.half.foot[view] * (hp - mid(lm[2], lm[5]).y);
-  for (const i of [27, 28, 29, 30, 31, 32]) lm[i] = { x: hp && mid(lm[23], lm[24]).x, y: foot, v: 0 };
-  for (const i of [25, 26]) lm[i].y = Math.min(lm[i].y, hp + 0.55 * (foot - hp));
+// Part scans are missing the head or the feet, so the missing end is placed where an average body has it.
+// Upper: feet, from the eye-to-hip length. Lower: eyes, from the shoulder-to-floor length, which varies less between people.
+export function plant(track, view, part) {
+  const lm = track.lm.map((p) => ({ ...p })), hp = mid(lm[23], lm[24]);
+  if (part === "lower") {
+    const sh = mid(lm[11], lm[12]).y, foot = mid(mid(lm[27], lm[28]), mid(lm[29], lm[30])).y, eye = foot - CAL.lower.eye[view] * (foot - sh);
+    for (const i of [2, 5]) lm[i] = { ...lm[i], y: eye }; return { ...track, lm, headless: true };
+  }
+  const foot = hp.y + CAL.upper.foot[view] * (hp.y - mid(lm[2], lm[5]).y);
+  for (const i of [27, 28, 29, 30, 31, 32]) lm[i] = { x: hp.x, y: foot, v: 0 };
+  for (const i of [25, 26]) lm[i].y = Math.min(lm[i].y, hp.y + 0.55 * (foot - hp.y));
   return { ...track, lm };
 }
 
@@ -78,7 +83,7 @@ export function geometry(front, side, height) {
   // Scale. Hair and headwraps raise the outline, so the eye line is used when the head looks too tall.
   const scale = (V, L, c) => {
     const eye = mid(L[2], L[5]).y, foot = mid(mid(L[27], L[28]), mid(L[29], L[30])).y;
-    const byEye = (foot - eye) / c.eye, byTop = (foot - V.top) / c.top, tall = byTop / byEye;
+    const byEye = (foot - eye) / c.eye, byTop = (foot - V.top) / c.top, tall = byTop / byEye; if (V.headless) return height / byEye;
     if (tall > 1.025) { warn.add("hair"); return height / byEye; }
     return height / avg(byEye, byTop, byTop);
   };
@@ -152,10 +157,10 @@ export function geometry(front, side, height) {
 
 // Applies calibration. Returns {values: {key: cm}, warn: [..]}
 // cut: "w" or "m", which changes only the chest calibration.
-// half: the pictures stop above the knee, so only sizes from the hip up are worked out.
-export function measure(frontTrack, sideTrack, height, cut = "w", pitchFront = 0, pitchSide = pitchFront, half = false) {
-  if (half) { frontTrack = plant(frontTrack, "front"); sideTrack = plant(sideTrack, "side"); }
-  const g = geometry(new View(frontTrack, pitchFront), new View(sideTrack, pitchSide), height), v = {}, C = half ? CAL.half : CAL;
+// part: "full", "upper" (head to mid-thigh) or "lower" (shoulders to feet). Sizes outside the part are left empty.
+export function measure(frontTrack, sideTrack, height, cut = "w", pitchFront = 0, pitchSide = pitchFront, part = "full") {
+  const only = { upper: UPPER, lower: LOWER }[part]; if (only) { frontTrack = plant(frontTrack, "front", part); sideTrack = plant(sideTrack, "side", part); }
+  const g = geometry(new View(frontTrack, pitchFront), new View(sideTrack, pitchSide), height), v = {}, C = only ? CAL[part] : CAL;
   for (const k in CAL.fit) { const [a, b] = C[cut]?.[k] || C.fit[k] || CAL.fit[k]; v[k] = a * g[k] + b * height; }
   const out = {
     neck: v.neck, shoulder: v.shoulder, bust: v.bust, underbust: v.underbust, waist: v.waist, highhip: v.highhip, hip: v.hip,
@@ -163,7 +168,8 @@ export function measure(frontTrack, sideTrack, height, cut = "w", pitchFront = 0
     bustpoint: v.shoulder_h - v.bust_h, shoulderwaist: v.shoulder_h - v.waist_h, shoulderhip: v.shoulder_h - v.hip_h, shoulderknee: v.shoulder_h - v.knee_h,
     full: v.shoulder_h, outseam: v.waist_h, inseam: v.crotch_h, rise: v.waist_h - v.crotch_h, waistknee: v.waist_h - v.knee_h,
   };
-  for (const k in out) if (!Number.isFinite(out[k]) || out[k] <= 0 || (half && !UPPER.has(k))) out[k] = null;
-  if (half) { g.warn.delete("legs"); g.warn.delete("hair"); g.warn.add("half"); }
+  for (const k in out) if (!Number.isFinite(out[k]) || out[k] <= 0 || (only && !only.has(k))) out[k] = null;
+  if (part === "upper") { g.warn.delete("legs"); g.warn.delete("hair"); }
+  if (only) g.warn.add(part);
   return { values: out, warn: [...g.warn] };
 }

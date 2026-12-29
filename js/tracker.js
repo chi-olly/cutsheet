@@ -3,17 +3,28 @@ import { FilesetResolver, PoseLandmarker } from "../vendor/vision_bundle.mjs";
 
 let landmarker = null, mode = "IMAGE", lastTime = 0;
 
-export async function loadTracker(running = "VIDEO") {
+// Downloads a file while reporting how far it has got.
+async function fetchAll(url, size, tell) {
+  const r = await fetch(url); if (!r.ok) throw new Error("download"); if (!r.body) return new Uint8Array(await r.arrayBuffer());
+  const parts = [], reader = r.body.getReader(); let n = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); n += value.length; tell(Math.min(1, n / size)); }
+  const out = new Uint8Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out;
+}
+const WASM = 14e6, MODEL = 9.4e6; // sizes once unpacked, only for the progress shown
+
+export async function loadTracker(running = "VIDEO", tell = () => {}) {
   if (landmarker) return setMode(running);
   const base = new URL("../vendor/", import.meta.url).href;
-  const files = await FilesetResolver.forVisionTasks(base + "wasm");
+  const at = [0, 0], step = (i) => (k) => { at[i] = k; tell(at[0] * 0.32 + at[1] * 0.68); };
+  const [files, model, engine] = await Promise.all([FilesetResolver.forVisionTasks(base + "wasm"), fetchAll(base + "pose_full.task", MODEL, step(1)), fetchAll(base + "wasm/vision_wasm_internal.wasm", WASM, step(0))]);
+  const engineUrl = URL.createObjectURL(new Blob([engine], { type: "application/wasm" })); if (/vision_wasm_internal\.wasm$/.test(files.wasmBinaryPath)) files.wasmBinaryPath = engineUrl;
   const make = (delegate) => PoseLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: base + "pose_full.task", delegate },
+    baseOptions: { modelAssetBuffer: model.slice(), delegate },
     runningMode: running, numPoses: 1, outputSegmentationMasks: true,
     minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
   });
   try { landmarker = await make("GPU"); } catch { landmarker = await make("CPU"); }
-  mode = running;
+  URL.revokeObjectURL(engineUrl); mode = running;
 }
 
 async function setMode(m) {
