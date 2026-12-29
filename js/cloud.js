@@ -42,13 +42,15 @@ const account = (body, t) => send("/functions/v1/account", { method: "POST", bod
 
 export async function signIn(email, password) {
   let o; try { o = await send("/auth/v1/token?grant_type=password", { method: "POST", body: { email: email.trim(), password } }); }
-  catch (e) { throw e.code === "invalid_credentials" || e.status === 400 ? fail("That email and password don't match an account.", 400) : e.status === 429 ? fail("Too many tries. Wait a few minutes, then try again.", 429) : e; }
+  catch (e) { throw e.code === "invalid_credentials" || e.status === 400 ? fail("That email and password don't match. New here? Create an account first.", 400) : e.status === 429 ? fail("Too many tries. Wait a few minutes, then try again.", 429) : e; }
   const [d] = await send(`/rest/v1/designers?user_id=eq.${o.user.id}&select=name,handle,phone,about,client_tries`, { token: o.access_token });
-  if (!d) throw fail("This account has no designer profile. Join with an invite code.");
+  if (!d) throw fail("This account has no designer profile.");
   const admin = await send("/rest/v1/rpc/am_admin", { method: "POST", body: {}, token: o.access_token });
   keep({ id: o.user.id, email: o.user.email, ...d, admin: admin === true, ...fromAuth(o) }); setting.set("designer", d.name); setting.set("phone", d.phone);
 }
-export async function join(b) { await account({ do: "join", ...b }); await signIn(b.email, b.password); }
+// Returns "code" when a code was emailed and has to be entered before the account is made.
+export async function join(b) { const o = await account({ do: "join", ...b }); if (o?.needs) return o.needs; await signIn(b.email, b.password); }
+export const forgot = async (email) => (await account({ do: "forgot", email }))?.needs;
 export async function reset(b) { await account({ do: "reset", ...b }); await signIn(b.email, b.password); }
 export async function signOut() { const m = me(); setting.set("me", "null"); setting.set("designer", ""); setting.set("phone", ""); if (m?.access) await send("/auth/v1/logout?scope=local", { method: "POST", token: m.access }).catch(() => {}); }
 export const erase = async (password) => account({ do: "delete", password }, await token());
@@ -65,6 +67,15 @@ export const putPicture = async (name, blob) => mine(`/storage/v1/object/picture
 export const dropPictures = async (names) => mine("/storage/v1/object/pictures", { method: "DELETE", body: { prefixes: names.map((n) => `${me().id}/${n}`) } });
 export const picture = async (owner, name) => either(`/storage/v1/object/authenticated/pictures/${owner}/${name}`, { raw: true });
 
+// ---------- scan links ----------
+const call = (name, body) => ["/rest/v1/rpc/" + name, { method: "POST", body }];
+export const makeScan = async (job, request) => mine(...call("make_scan", { p_job: job, p_request: request }));
+export const openScan = async (code) => send(...call("open_scan", { p_code: code }));
+export const sendScan = async (code, result) => { if (!(await send(...call("send_scan", { p_code: code, p_result: result })))) throw fail("This scan link has run out. Ask your designer for a new one.", 410); };
+export const myScans = async () => mine(...call("my_scans", {}));
+export const endScan = async (job) => mine(...call("end_scan", { p_job: job }));
+export const gotScan = async (code, done) => mine(...call("got_scan", { p_code: code, p_done: done }));
+
 // ---------- the feed ----------
 const SEEN = "owner,id,style,shared_at,designers!inner(name,handle,phone,about,client_tries)&shared=is.true&hidden=is.false";
 export const feed = async (before, handle, limit = 24) => either(`/rest/v1/styles?select=${SEEN}&order=shared_at.desc&limit=${limit}${before ? `&shared_at=lt.${encodeURIComponent(before)}` : ""}${handle ? `&designers.handle=eq.${encodeURIComponent(handle)}` : ""}`);
@@ -73,5 +84,4 @@ const rpc = (name, body = {}) => either("/rest/v1/rpc/" + name, { method: "POST"
 export const report = (owner, id, reason) => rpc("report_style", { p_owner: owner, p_id: id, p_reason: reason });
 export const reports = () => rpc("list_reports");
 export const review = (owner, id, hide) => rpc("review_style", { p_owner: owner, p_id: id, p_hide: hide });
-export const invite = () => rpc("make_invite", { p_uses: 1 });
 export const resetCode = (email) => rpc("make_reset", { p_email: email });

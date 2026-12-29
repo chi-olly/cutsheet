@@ -6,8 +6,8 @@ const BODY = {
 };
 // Where each measurement sits on the front figure: [x1,y1,x2,y2]
 const LINES = { neck: [88, 58, 112, 58], shoulder: [54, 78, 146, 78], bust: [66, 112, 134, 112], underbust: [69, 128, 131, 128], waist: [70, 146, 130, 146], highhip: [64, 168, 136, 168], hip: [60, 190, 140, 190], thigh: [62, 222, 97, 222], knee: [67, 290, 92, 290], calf: [68, 318, 91, 318], ankle: [70, 366, 88, 366], bicep: [38, 106, 58, 116], forearm: [28, 140, 46, 148], wrist: [18, 164, 34, 172], sleeve: [150, 80, 180, 166], bustpoint: [84, 76, 84, 112], shoulderwaist: [80, 76, 80, 146], shoulderhip: [80, 76, 80, 190], shoulderknee: [80, 76, 80, 290], full: [156, 76, 156, 384], waistknee: [146, 146, 146, 290], outseam: [150, 146, 150, 384], inseam: [100, 206, 100, 384], rise: [100, 146, 100, 206] };
-export function figure(pose, marks = [], flagged = new Set()) {
-  const s = el("svg.fig", { viewBox: "0 0 200 408", role: "img", "aria-label": pose === "side" ? "Side pose, arms straight ahead" : "Front pose, arms out and feet apart" }, el("path.body", { d: BODY[pose] }));
+export function figure(pose, marks = [], flagged = new Set(), half = false) {
+  const s = el("svg.fig", { viewBox: half ? "0 0 200 236" : "0 0 200 408", role: "img", "aria-label": pose === "side" ? "Side pose, arms straight ahead" : "Front pose, arms out and feet apart" }, el("path.body", { d: BODY[pose] }));
   for (const k of marks) { const l = LINES[k]; if (l) s.append(el(flagged.has(k) ? "line.mark.flag" : "line.mark", { x1: l[0], y1: l[1], x2: l[2], y2: l[3], "data-k": k })); }
   return s;
 }

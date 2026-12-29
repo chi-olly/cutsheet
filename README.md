@@ -4,7 +4,11 @@ A designer describes a style and sends a client a link. The client scans themsel
 
 It is a plain website with no build step. It works without an account, keeping records in the browser. Designers with an account also have their records saved to a server (Supabase), can use several devices, and can share styles on a public feed.
 
-Scan photos are measured on the client's phone and then discarded. Requests and results travel inside the links people send each other, in the part after `#`, which browsers do not send to the host.
+Scan photos are measured on the client's phone and then discarded.
+
+When the designer has an account, the scan link is a short code. The request waits on the server under that code for 60 days, and the client's sizes come back the same way and are cleared from there once the designer's own record is saved. Without an account, requests and results travel inside the links themselves, in the part after `#`, which browsers do not send to the host. Those links are long, and chat apps can cut them off.
+
+Styles that only need the upper body, such as a shirt, are scanned from the head to mid-thigh. Anything with trousers, a skirt or a length below the hip needs the whole body. `measuresFor` and `UPPER` in `js/styles.js` decide this.
 
 ## Put it online
 
@@ -24,7 +28,8 @@ The first scan on a phone downloads up to about 20 MB (the body tracker). After 
 - Accuracy has been tested only on computer-generated bodies, never on real people. Tape yourself and a few others first, and watch the **Tape check** page.
 - Very large busts, pregnancy, scoliosis, limb differences, wheelchair users and children are untested.
 - Without an account, client records live in one browser. Sign in, or use **Settings, Save a backup**.
-- Anyone holding a results link can read the name, height and measurements in it.
+- Half-body scans have no feet to measure height against, so they are scaled from average proportions. They are less certain and more sizes are marked for taping.
+- Anyone holding a scan link can read the client's name and style in it. Anyone holding a results link can read the name, height and measurements in it.
 
 ## Try-on
 
@@ -39,7 +44,8 @@ Designers add styles with a picture to the rail, then see one on a person's phot
 
 ## Accounts and the feed
 
-- Joining needs an invite. Whoever runs Cutsheet makes them in **Settings, Running Cutsheet**, along with password reset codes and removing reported styles. There is no email service, so passwords can only be reset with a code.
+- Anyone can join with an email and password, up to 100 new accounts a day.
+- To confirm emails, set two secrets on the server's functions: `MAIL_USER` (a Gmail address made for Cutsheet) and `MAIL_PASS` (an app password for it, which needs 2-Step Verification). Joining and forgotten passwords then need a 6-digit code sent by email. For another provider that accepts port 465, also set `MAIL_HOST` and `MAIL_FROM`. Until then emails are not checked, and whoever runs Cutsheet makes password reset codes in **Settings, Running Cutsheet**.
 - Clients and styles are private to their account. A style becomes public only when its designer shares it, together with their name and WhatsApp number. The rules are enforced in the database (`server/`), not in the page.
 - Whoever runs the server can technically read what is stored on it. Try-on photos and results are never stored.
 - When the same record is changed on two devices, the newest change wins.
@@ -51,6 +57,8 @@ Designers add styles with a picture to the rail, then see one on a person's phot
 44 generated bodies the calibration never saw, average gap in cm: hip 0.9, waist 1.2, thigh 1.1, sleeve 1.1, shoulder 1.2, inside leg 0.9, chest 2.6. Photos had clean outlines, close clothing, correct height, a known phone lean and varied distance, camera height and lens width.
 
 The shoulder reference is set 2.5 cm outside each generated shoulder joint to approximate the shoulder bone a tailor uses. That is an assumption; check it with a tape.
+
+Half-body scans, 30 generated bodies the calibration never saw: waist 1.8, chest 3.3, hip 2.5, sleeve 1.2, shoulder 1.3, neck 0.7. The pictures were the same ones with everything below mid-thigh hidden, not photos taken closer.
 
 ## Files
 
@@ -70,7 +78,7 @@ The shoulder reference is set 2.5 cm outside each generated shoulder joint to ap
 | `js/confidence.js` | Which sizes to mark for taping |
 | `js/styles.js` | Style features, measurement lists, ease |
 | `tests/run.mjs` | `node tests/run.mjs` |
-| `tools/` | Recalibration: `make_bodies.py` (needs `pip install anny scipy`), `track_photos.cjs` (needs Playwright), `fit.mjs`, `holdout.mjs` |
+| `tools/` | Recalibration: `make_bodies.py` (needs `pip install anny scipy`), `track_photos.cjs` (needs Playwright), `fit.mjs`, `fit_half.mjs`, `holdout.mjs` |
 
 To change starting ease or fit tolerances, edit `EASE` and `TOLERANCE` in `js/styles.js`.
 

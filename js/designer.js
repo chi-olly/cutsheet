@@ -1,13 +1,13 @@
 import { el, $, show, parse, inch } from "./dom.js";
 import { all, get, put, remove, newId, goodId, setting } from "./store.js";
 import { page, base, toast, go, copy, field, danger, wa as waLink } from "./ui.js";
-import { me, triesLeft, helperPhone } from "./cloud.js";
-import { sync, state, onSync, startSync } from "./sync.js";
+import { me, triesLeft, helperPhone, makeScan } from "./cloud.js";
+import { sync, state, addScan, onSync, startSync } from "./sync.js";
 import { feedPage, designerPage, look, reportBox } from "./feed.js";
 import { signInPage, joinPage, forgotPage, movePage, accountBox, reportsPage, statusText } from "./account.js";
-import { MEASURES, ORDER, FEATURES, BLANK, measuresFor, suggest, easeFor, risky } from "./styles.js";
+import { MEASURES, ORDER, FEATURES, BLANK, measuresFor, suggest, easeFor, risky, halfBody } from "./styles.js";
 import { check, NOTES, SIM_ERROR } from "./confidence.js";
-import { requestLink, readResult, normalPhone } from "./link.js";
+import { requestLink, readResult, normalPhone, pack, codeLink } from "./link.js";
 import { figure } from "./figure.js";
 import { home } from "./home.js";
 import { ready, tryOn, sideBySide, instruction } from "./tryon.js";
@@ -92,8 +92,7 @@ async function receive(r) {
   let job = r.id && (await get("jobs", r.id)); const now = Date.now();
   if (job?.scan && job.scan.time === r.time) { history.replaceState(null, "", "#job-" + job.id); return sheet(job.id); }
   if (!job) job = { id: goodId(r.id) ? r.id : newId(), client: r.client, style: r.style, photo: "", features: r.features, cut: r.cut, measures: r.measures.length ? r.measures : measuresFor(r.features), designer: "", phone: "", created: now, tape: {}, ease: {}, notes: "" };
-  if (!job.client) job.client = r.client;
-  job.scan = { values: r.values, spread: r.spread, warn: r.warn, height: r.height, time: r.time }; job.status = "scanned"; job.updated = now;
+  addScan(job, r);
   await put("jobs", job); history.replaceState(null, "", "#job-" + job.id); toast("Results added."); sheet(job.id);
 }
 
@@ -101,12 +100,17 @@ async function receive(r) {
 async function sheet(id) {
   const j = await get("jobs", id); if (!j) return page(el("section.narrow", {}, el("h1", {}, "That client isn't on this device"), el("p", {}, "If you use an account, sign in to see your clients here. Otherwise records stay in the browser where they were made. Open the client's results link here to add them."), el("a.btn", { href: "#clients" }, "See clients")));
   const save = async () => { j.updated = Date.now(); try { await put("jobs", j); } catch { toast("That change was not saved. Free some space and try again."); } };
-  const link = requestLink(j, base()), msg = `Hello${j.client ? " " + j.client : ""}, please use this link to take your measurements${j.style ? " for your " + j.style : ""}. Open it in Chrome or Safari and wear something fitted. ${link}`;
-  const wa = (t, c) => el("a." + c, { href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, t), cp = () => el("button.btn.second", { type: "button", onclick: () => copy(link, "Scan link copied.") }, "Copy scan link");
-  const here = () => el("a.link", { href: link, target: "_blank", rel: "noopener" }, "Scan on this phone");
+  // With an account the link is short and the sizes come back by themselves. Long links get cut off by chat apps.
+  const sending = (label, look, own) => {
+    const box = el("div.stack", {}, el("p.hint", {}, "Making the link…")), signed = !!me()?.refresh;
+    const show = (link, code) => { const msg = `Hello${j.client ? " " + j.client : ""}, please open this link to take your measurements${j.style ? " for your " + j.style : ""}: ${link}\n\nWear something fitted.${code ? ` If it asks for a code, type ${code}.` : " Open it in Chrome or Safari."}`;
+      box.replaceChildren(el("a." + look, { href: `https://wa.me/?text=${encodeURIComponent(msg)}`, target: "_blank", rel: "noopener" }, label), el("button.btn.second", { type: "button", onclick: () => copy(link, "Scan link copied.") }, "Copy scan link"), own ? el("a.link", { href: link, target: "_blank", rel: "noopener" }, "Scan on this phone") : "", code ? "" : el("p.hint", {}, "This link is long, and some chat apps cut it off. ", el("a", { href: me() ? "#signin" : "#join" }, me() ? "Sign in again" : "Create an account"), " for a short one that sends the sizes straight back to you.")); };
+    const make = async () => { try { const code = await makeScan(id, pack(j)); show(codeLink(code, base()), code); } catch (e) { box.replaceChildren(el("p.err", { role: "alert" }, `The link could not be made. ${e.message}`), el("button.btn", { type: "button", onclick: make }, "Try again")); } };
+    if (signed) make(); else show(requestLink(j, base())); return box;
+  };
   const kill = () => danger("Delete client", "Tap again to delete for good", async () => { await remove("jobs", id); toast("Client deleted."); go("#clients"); });
   const head = (side) => el("div.head.who", {}, j.photo && el("img", { src: j.photo, alt: "Style reference" }), el("div", {}, el("h1", {}, j.client || "Unnamed client"), el("p", {}, j.style || "No style name")), side);
-  if (!j.scan) return page(el("div.narrow", {}, head(), el("p", {}, "Send this link to your client. When they send their results back, open that message's link here."), el("div.stack", {}, wa("Send on WhatsApp", "btn"), cp(), here()),
+  if (!j.scan) return page(el("div.narrow", {}, head(), el("p", {}, me()?.refresh ? "Send this link to your client. Their sizes appear here once they have scanned." : "Send this link to your client. When they send their results back, open that message's link here."), sending("Send on WhatsApp", "btn", true), el("p.hint", {}, halfBody(j.measures) ? "This style only needs the upper body, so the scan goes from the head to mid-thigh." : "This style needs a full-length scan, head to feet."),
     el("details.fold", {}, el("summary", {}, el("span", {}, `${j.measures.length} measurements`), el("b", {}, "See")), el("p", {}, j.measures.map((k) => MEASURES[k][0]).join(", ") + ".")), el("div.quiet", {}, el("button.link", { type: "button", onclick: paste }, "Paste a results message"), kill())));
 
   const u = unit(), { values, spread, warn, height, time } = j.scan, res = Object.fromEntries(j.measures.map((k) => [k, check(k, values[k], spread[k], warn, j.features.fit)]));
@@ -142,7 +146,7 @@ async function sheet(id) {
     rest.length ? [el("div.cols", {}, el("h2", {}, todo.length ? "Ready to use" : "All ready to use"), el("span", {}, `Cut to, ${u}`)), el("ul.rows", { "aria-label": "Ready to use" }, rest.map((k) => row(k, false)))] : null,
     el("p.hint", {}, "Sizes include ease. Tap a measurement to see the scan or change it."),
     el("details.fold", { open: !!j.notes }, el("summary", {}, el("span", {}, "Notes"), el("b", {}, "Open")), notes),
-    el("details.fold", {}, el("summary", {}, el("span", {}, "More"), el("b", {}, "Open")), el("div.stack", {}, el("button.btn.second", { type: "button", onclick: csv }, "Save spreadsheet (CSV)"), wa("Ask for another scan", "btn.second"), cp()), field("Add a measurement", add), el("p.hint", {}, `Scanned ${day(time)}. Height given as ${show(height, u)} ${u}. ${caveats.join(" ")}`), kill())), fig),
+    el("details.fold", {}, el("summary", {}, el("span", {}, "More"), el("b", {}, "Open")), el("div.stack", {}, el("button.btn.second", { type: "button", onclick: csv }, "Save spreadsheet (CSV)"), sending("Ask for another scan", "btn.second")), field("Add a measurement", add), el("p.hint", {}, `Scanned ${day(time)}. Height given as ${show(height, u)} ${u}. ${caveats.join(" ")}`), kill())), fig),
     el("div.dock", {}, approve, el("button.btn.second", { type: "button", onclick: () => { draft(); print(); } }, "Print")), paper);
   refresh();
 }
@@ -194,7 +198,7 @@ async function tryPage(id, ref) {
     el("li", {}, el("a.btn", { href: "https://gemini.google.com/app", target: "_blank", rel: "noopener" }, "Open Gemini"), el("p.hint", {}, "Add the picture, paste the instruction and send.")));
   // Who pays: a signed-in designer uses their own try-ons. A visitor uses the designer's, if that designer allows it.
   const left = el("p.hint", { role: "status" }), consent = el("label.tick", {}, ok, el("span", {}, "The person is 18 or over and agreed to their photo going to Google, through Cutsheet, to make this picture. Cutsheet doesn't keep it."));
-  const count = (n) => { left.textContent = n ? `${n} ${n === 1 ? "try-on" : "try-ons"} left. Each picture uses one.` : "No try-ons left. Ask the person who invited you for more."; make.hidden = !n; };
+  const count = (n) => { left.textContent = n ? `${n} ${n === 1 ? "try-on" : "try-ons"} left. Each picture uses one.` : "No try-ons left. Ask the person who runs Cutsheet for more."; make.hidden = !n; };
   const closed = (t, link) => { consent.hidden = true; act.replaceChildren(el("p.hint", {}, t, link)); if (ref) duo.firstChild.remove(), duo.classList.add("one"); };
   // Until pictures are made in the page, a designer asks for one on WhatsApp and it is made by hand.
   const byRequest = (to) => {
@@ -265,12 +269,12 @@ async function route() {
     if (h.startsWith("#try-")) return await tryPage(h.slice(5));
     if (h.startsWith("#look-")) return await tryPage("", h.slice(6));
     if (h.startsWith("#by-")) return await designerPage(decodeURIComponent(h.slice(4)));
-    if (h.startsWith("#join")) return joinPage(h.slice(6));
+    if (h.startsWith("#join")) return joinPage();
     await ({ "#new": () => create(), "#styles": styles, "#add": addStyle, "#accuracy": accuracy, "#settings": settings, "#feed": feedPage, "#signin": signInPage, "#forgot": forgotPage, "#move": movePage, "#reports": reportsPage }[h] || clients)();
   } catch (e) { console.error(e); page(el("section.narrow", {}, el("h1", {}, "Your clients could not be loaded"), el("p", {}, "This browser is blocking storage. Turn off private browsing, then reload."))); }
 }
 addEventListener("hashchange", route); route();
 // Redraws a list when another device changed it. Never redraws a page someone is typing on.
-onSync((moved) => { document.querySelectorAll(".sync").forEach((n) => { n.textContent = statusText(); }); if (moved && /^#(clients|styles)$/.test(location.hash) && !document.activeElement?.matches?.("input,textarea,select")) route(); });
+onSync(async (moved) => { const h = location.hash; if (moved && h.startsWith("#job-") && $(".stack") && !$(".sheet") && (await get("jobs", h.slice(5)).catch(() => null))?.scan && h === location.hash) { toast("Their sizes have arrived."); return route(); } document.querySelectorAll(".sync").forEach((n) => { n.textContent = statusText(); }); if (moved && /^#(clients|styles)$/.test(location.hash) && !document.activeElement?.matches?.("input,textarea,select")) route(); });
 const whose = me()?.id; addEventListener("storage", (e) => { if (e.key === "cs.me" && me()?.id !== whose) location.reload(); });
 startSync();

@@ -1,8 +1,8 @@
 // node tests/run.mjs
 import assert from "node:assert/strict";
 import { guide, leanFrom } from "../js/pose.js";
-import { suggest, measuresFor, FEATURES, BLANK, MEASURES, easeFor } from "../js/styles.js";
-import { requestLink, readRequest, resultLink, readResult, normalPhone } from "../js/link.js";
+import { halfBody, suggest, measuresFor, FEATURES, BLANK, MEASURES, easeFor } from "../js/styles.js";
+import { requestLink, readRequest, resultLink, readResult, normalPhone, codeLink, codeIn } from "../js/link.js";
 import { check, SIM_ERROR } from "../js/confidence.js";
 let n = 0; const t = (name, f) => { f(); n++; console.log("ok", name); };
 const lm = (o = {}) => { const p = Array.from({ length: 33 }, () => ({ x: 270, y: 200, v: 1 })); const s = (i, x, y) => (p[i] = { x, y, v: 1 }); s(2, 280, 130); s(5, 260, 130); s(11, 320, 220); s(12, 220, 220); s(13, 370, 290); s(14, 170, 290); s(15, 410, 340); s(16, 130, 340); s(23, 300, 400); s(24, 240, 400); s(25, 315, 550); s(26, 225, 550); for (const [i, x] of [[27, 325], [28, 215], [29, 325], [30, 215], [31, 328], [32, 212]]) s(i, x, i < 29 ? 700 : 720); for (const k in o) p[k] = { v: 1, ...p[k], ...o[k] }; return { lm: p, w: 540, h: 960 }; };
@@ -31,4 +31,14 @@ t("links survive the trip and reject rubbish", () => {
 });
 t("phone numbers", () => { assert.equal(normalPhone("0803 123 4567"), "2348031234567"); assert.equal(normalPhone("+44 7700 900123"), "447700900123"); });
 t("confidence", () => { assert.ok(check("hip", 100, 0.3, [], "regular").ok); assert.ok(!check("hip", 100, 0.3, [], "close").ok); assert.ok(!check("bust", 100, 0.1, [], "loose").ok); assert.ok(!check("hip", 100, 4, [], "regular").ok); assert.ok(!check("thigh", 60, 0, ["legs"], "loose").ok); assert.ok(!check("hip", null, null, [], "loose").ok); });
+t("short codes are read from links and typing", () => { const l = codeLink("ABCDEFGHJK", "https://x.test/a/index.html"); assert.equal(l, "https://x.test/a/scan.html#ABCDEFGHJK"); assert.equal(codeIn(l), "ABCDEFGHJK"); assert.equal(codeIn(" abcde-fghjk "), "ABCDEFGHJK"); for (const v of ["", "#", "ABCDE", "#q.abc", "ABCDEFGHI0", "https://x.test/a/scan.html"]) assert.equal(codeIn(v), ""); });
+t("the style decides how much of the body is scanned", () => { const h = (s) => halfBody(measuresFor(suggest(s).features)); for (const s of ["shirt", "crop top blouse", "blazer"]) assert.ok(h(s), s); for (const s of ["senator", "trousers", "agbada", "mermaid gown", "kaftan", "jumpsuit"]) assert.ok(!h(s), s); assert.ok(!halfBody([])); });
+t("half-body poses", () => {
+  const cut = { half: true, hands: true }, away = { 27: { y: 1300, v: 0.1 }, 28: { y: 1300, v: 0.1 }, 29: { y: 1300, v: 0.1 }, 30: { y: 1300, v: 0.1 }, 31: { y: 1300, v: 0.1 }, 32: { y: 1300, v: 0.1 } };
+  assert.equal(guide("front", lm(away)).ok, false); assert.ok(guide("front", lm(away), null, cut).ok); assert.ok(guide("side", side(away), null, cut).ok);
+  assert.equal(guide("front", lm({ ...away, 15: { x: 560, y: 340 } }), null, cut).id, "edge"); assert.ok(guide("front", lm({ ...away, 15: { x: 560, y: 340 } }), null, { half: true, hands: false }).ok);
+  assert.equal(guide("front", { ...lm(away), h: 470 }, null, cut).id, "hips"); assert.equal(guide("front", lm({ 2: { y: 10 }, 5: { y: 10 } }), null, cut).id, "head");
+});
+t("slightly low arms pass only when made easy", () => { const s = side({ 13: { x: 350, y: 268 }, 14: { x: 348, y: 270 } }); assert.equal(guide("side", s).id, "reach"); assert.ok(guide("side", s, null, { easy: true }).ok); });
+t("half-body sizes are trusted less", () => { assert.ok(check("hip", 100, 0.3, [], "regular").ok); assert.ok(!check("hip", 100, 0.3, ["half"], "regular").ok); assert.ok(check("waist", 80, 0.3, ["half"], "loose").ok); assert.ok(!check("bust", 90, 0.3, ["half"], "loose").ok); });
 console.log(n, "passed");

@@ -1,6 +1,8 @@
-// Joins with an invite code, sets a new password with a reset code, and deletes an account with everything in it.
+// Makes an account, sets a new password, and deletes an account with everything in it.
+// Once the MAIL_USER and MAIL_PASS secrets are set, joining and new passwords need a 6-digit code sent by email.
 // Joining needs no sign-in, so this function checks the code or the caller's token itself.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@7";
 
 const make = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
 const db = make();
@@ -9,19 +11,37 @@ const heads = (req: Request) => ({ "access-control-allow-origin": ORIGINS.has(re
 const text = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 const codeOf = (v: unknown) => text(v, 40).toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const mailOn = () => !!(Deno.env.get("MAIL_USER")?.trim() && Deno.env.get("MAIL_PASS")?.trim());
+
+// Emails a 6-digit code. Port 465, because Supabase blocks 25 and 587.
+async function mailCode(email: string, kind: "join" | "reset") {
+  const { data: code, error } = await db.rpc("start_code", { p_email: email, p_kind: kind });
+  if (error) throw error;
+  if (!code) return [429, "Too many codes today. Try again tomorrow."];
+  const user = Deno.env.get("MAIL_USER")!.trim(), what = kind === "join" ? "finish making your account" : "set a new password";
+  const box = nodemailer.createTransport({ host: Deno.env.get("MAIL_HOST")?.trim() || "smtp.gmail.com", port: 465, secure: true, auth: { user, pass: Deno.env.get("MAIL_PASS")!.replace(/\s/g, "") }, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 });
+  try { await box.sendMail({ from: { name: "Cutsheet", address: Deno.env.get("MAIL_FROM")?.trim() || user }, to: email, subject: `${code} is your Cutsheet code`, text: `Your Cutsheet code is ${code}\n\nEnter it to ${what}. It works for 15 minutes.\n\nIf you didn't ask for this, ignore this email.` }); }
+  catch (e) { console.error("mail", String((e as Error)?.message).slice(0, 200)); return [502, "The email could not be sent. Check the address, or try again later."]; }
+  return [200, "", { needs: "code" }];
+}
+const useCode = async (email: string, kind: string, code: string) => { const { data, error } = await db.rpc("claim_code", { p_email: email, p_kind: kind, p_code: code }); if (error) throw error; return data === true; };
+const find = async (email: string) => { const { data, error } = await db.rpc("find_user", { p_email: email }); if (error) throw error; return data as string | null; };
+
 async function join(b: Record<string, unknown>) {
-  const email = text(b.email, 200).toLowerCase(), password = typeof b.password === "string" ? b.password : "", name = text(b.name, 60), phone = text(b.phone, 20), code = codeOf(b.code);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return [400, "Enter a full email address."];
+  const email = text(b.email, 200).toLowerCase(), password = typeof b.password === "string" ? b.password : "", name = text(b.name, 60), phone = text(b.phone, 20), code = text(b.code, 6);
+  if (!EMAIL.test(email)) return [400, "Enter a full email address."];
   if (password.length < 8 || password.length > 72) return [400, "Use a password of 8 to 72 characters."];
   if (name.length < 2) return [400, "Enter your name or label."];
   if (!/^([0-9]{9,15})?$/.test(phone)) return [400, "Check your WhatsApp number."];
-  const { data: admin, error: bad } = await db.rpc("claim_invite", { p_code: code });
-  if (bad) throw bad;
-  if (admin === null) return [403, "That invite code isn't valid or has been used."];
+  if (await find(email)) return [409, "That email already has an account. Sign in instead."];
+  const { data: today, error: bad } = await db.rpc("joined_today"); if (bad) throw bad;
+  if (today >= 100) return [429, "Cutsheet has had a lot of new accounts today. Try again tomorrow."];
+  if (mailOn()) { if (!code) return await mailCode(email, "join"); if (!(await useCode(email, "join", code))) return [403, "That code isn't right, or it has run out."]; }
   let id = "";
   try {
     const { data, error } = await db.auth.admin.createUser({ email, password, email_confirm: true });
-    if (error) { await db.rpc("release_invite", { p_code: code }); return error.code === "email_exists" ? [409, "That email already has an account. Sign in instead."] : error.code === "weak_password" ? [400, "Choose a stronger password."] : [400, "The account could not be made. Check your details and try again."]; }
+    if (error) return error.code === "email_exists" ? [409, "That email already has an account. Sign in instead."] : error.code === "weak_password" ? [400, "Choose a stronger password."] : [400, "The account could not be made. Check your details and try again."];
     id = data.user.id;
     const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "designer";
     let done = false;
@@ -31,23 +51,28 @@ async function join(b: Record<string, unknown>) {
       if (!e) done = true; else if (e.code !== "23505") throw e;
     }
     if (!done) throw new Error("no handle");
-    if (admin === true) { const { error: e } = await db.rpc("make_admin", { p_user: id }); if (e) throw e; }
     return [200, ""];
-  } catch (e) {
-    if (id) await db.auth.admin.deleteUser(id);
-    await db.rpc("release_invite", { p_code: code });
-    throw e;
-  }
+  } catch (e) { if (id) await db.auth.admin.deleteUser(id); throw e; }
+}
+
+// Says the same whether or not the email has an account.
+async function forgot(b: Record<string, unknown>) {
+  const email = text(b.email, 200).toLowerCase(); if (!EMAIL.test(email)) return [400, "Enter a full email address."];
+  if (!mailOn()) return [200, ""];
+  if (await find(email)) { const r = await mailCode(email, "reset"); if (r[0] !== 200) return r; }
+  return [200, "", { needs: "code" }];
 }
 
 async function reset(b: Record<string, unknown>) {
-  const password = typeof b.password === "string" ? b.password : "";
+  const password = typeof b.password === "string" ? b.password : "", email = text(b.email, 200).toLowerCase(), digits = text(b.code, 20);
   if (password.length < 8 || password.length > 72) return [400, "Use a password of 8 to 72 characters."];
-  const { data: id, error } = await db.rpc("claim_reset", { p_code: codeOf(b.code), p_email: text(b.email, 200) });
-  if (error) throw error;
+  let id: string | null = null;
+  if (/^\d{6}$/.test(digits)) { if (await useCode(email, "reset", digits)) id = await find(email); }
+  else { const { data, error } = await db.rpc("claim_reset", { p_code: codeOf(b.code), p_email: email }); if (error) throw error; id = data; }
   if (!id) return [403, "That code doesn't match this email, or it has run out. Ask for a new one."];
   const { error: e } = await db.auth.admin.updateUserById(id, { password });
   if (e) return [400, "That password was not accepted. Ask for a new code and choose a stronger one."];
+  const { error: out } = await db.rpc("end_sessions", { p_user: id }); if (out) throw out;
   return [200, ""];
 }
 
@@ -74,8 +99,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("{}", { status: 405, headers });
   try {
     const b = await req.json();
-    const [status, message] = b.do === "join" ? await join(b) : b.do === "reset" ? await reset(b) : b.do === "delete" ? await erase(req, b) : [400, "Unknown request."];
-    return new Response(JSON.stringify({ message }), { status: status as number, headers });
+    const [status, message, more] = b.do === "join" ? await join(b) : b.do === "forgot" ? await forgot(b) : b.do === "reset" ? await reset(b) : b.do === "delete" ? await erase(req, b) : [400, "Unknown request."];
+    return new Response(JSON.stringify({ message, ...(more as object) }), { status: status as number, headers });
   } catch (e) {
     console.error((e as Error)?.message ?? e);
     return new Response(JSON.stringify({ message: "Something went wrong on our side. Try again in a minute." }), { status: 500, headers });

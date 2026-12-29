@@ -1,6 +1,7 @@
 // Keeps this device and the designer's account the same. The newest change to a record wins.
-import { all, get, waiting, sent, accept, onChange } from "./store.js";
-import { me, listing, rows, upsert, drop, putPicture, dropPictures, picture } from "./cloud.js";
+import { all, get, put, waiting, sent, accept, onChange } from "./store.js";
+import { unpackResult } from "./link.js";
+import { me, endScan, myScans, gotScan, listing, rows, upsert, drop, putPicture, dropPictures, picture } from "./cloud.js";
 const LETTER = { jobs: "j", styles: "s" };
 const print = (p) => (p ? `${p.length}:${p.slice(-48)}` : "");
 export const toBlob = async (url) => (await new Promise((ok, no) => { const [, type, data] = /^data:([\w/+.-]+);base64,(.*)$/s.exec(url) || []; if (!type) return no(new Error("bad picture")); ok(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type })); }));
@@ -11,11 +12,24 @@ async function jpeg(url, most, q = 0.82) {
   for (; ; q -= 0.15) { const b = await new Promise((ok) => c.toBlob(ok, "image/jpeg", q)); if (b && (b.size < 650000 || q < 0.3)) return b; if (!b) throw new Error("bad picture"); }
 }
 
+export const addScan = (job, r) => { if (!job.client) job.client = r.client; job.scan = { values: r.values, spread: r.spread, warn: r.warn, height: r.height, time: r.time }; job.status = "scanned"; job.updated = Date.now(); return job; };
+// Takes in sizes clients have sent. The server's copy is cleared only once the record itself has been saved there.
+async function collect(same) {
+  let got = false;
+  for (const s of await myScans()) {
+    const job = await get("jobs", s.job), r = unpackResult(s.result); if (!same()) return got;
+    if (!r) { await gotScan(s.code, s.done_at); continue; } if (!job) continue;
+    if (job.scan?.time !== r.time) { await put("jobs", addScan(job, r)); got = true; }
+    else if (!(await waiting()).some((w) => w.store === "jobs" && w.id === s.job)) await gotScan(s.code, s.done_at);
+  }
+  return got;
+}
+
 export const state = { busy: false, error: "", left: 0, at: 0 };
 let watch = () => {}; export const onSync = (fn) => { watch = fn; };
 async function pushOne(w, there) {
   const L = LETTER[w.store], files = [`${L}-${w.id}.jpg`, ...(L === "s" ? [`s-${w.id}-t.jpg`] : [])];
-  if (w.gone) { await drop(w.store, w.id); await dropPictures(files); return; }
+  if (w.gone) { if (L === "j") await endScan(w.id); await drop(w.store, w.id); await dropPictures(files); return; }
   const v = await get(w.store, w.id); if (!v) return;
   if (there && there.updated > v.updated) return; // changed later on another device: pulled below
   const { photo, pic, ...rest } = v, p = print(photo); let now = pic || "";
@@ -50,9 +64,12 @@ async function work() {
       }
       for (const id of here.keys()) if (!there.has(id)) { if (!same()) return; await accept(m.id, store, id, null); moved = true; }
     }
+    if (await collect(same)) moved = true;
     state.at = Date.now(); if (bad) state.error = `${bad} ${bad === 1 ? "record" : "records"} could not be backed up.`;
   } catch (e) { console.warn(e.message); state.error = e.message; }
   finally { state.busy = false; state.left = me() ? (await waiting().catch(() => [])).length : 0; watch(moved); }
 }
 let t; onChange(() => { state.left++; clearTimeout(t); t = setTimeout(sync, 1200); });
-export function startSync() { addEventListener("online", sync); document.addEventListener("visibilitychange", () => { if (!document.hidden && me() && Date.now() - state.at > 30000) sync(); }); sync(); }
+export function startSync() { addEventListener("online", sync); document.addEventListener("visibilitychange", () => { if (!document.hidden && me() && Date.now() - state.at > 8000) sync(); });
+  // While the page is open and a client still has to scan, look for their sizes now and then.
+  setInterval(async () => { if (!document.hidden && me()?.refresh && /^#(clients|job-)/.test(location.hash) && (await all("jobs")).some((j) => j.status === "waiting")) sync(); }, 25000); sync(); }

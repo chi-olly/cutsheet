@@ -1,7 +1,7 @@
 // Joining, signing in, the account part of Settings, and the tools for whoever runs Cutsheet.
 import { el } from "./dom.js";
-import { page, base, toast, go, reload, field, form, copy, danger, wa } from "./ui.js";
-import { me, signIn, signOut, join, reset, erase, saveProfile, invite, resetCode, reports, review, triesLeft, addTries } from "./cloud.js";
+import { page, base, toast, go, reload, field, form, copy, danger } from "./ui.js";
+import { me, signIn, signOut, join, reset, forgot, erase, saveProfile, resetCode, reports, review, triesLeft, addTries } from "./cloud.js";
 import { unowned, adopt, waiting, wipe, setting } from "./store.js";
 import { sync, state } from "./sync.js";
 import { normalPhone } from "./link.js";
@@ -11,18 +11,31 @@ const inside = async (hello) => { toast(hello); const o = await unowned().catch(
 
 export function signInPage() {
   const m = me(), email = input("email", "email", { autocomplete: "username", value: m?.email || "" }), pass = input("pass", "password", { autocomplete: "current-password" });
-  page(form("Sign in", [field("Email", email), field("Password", pass)], "Sign in", "Signing in…", async () => { if (!email.value.trim() || !pass.value) throw new Error("Enter your email and password."); await signIn(email.value, pass.value); await inside(`Signed in as ${me().name}.`); }, el("div.quiet", {}, el("a.link", { href: "#join" }, "Join with an invite"), el("a.link", { href: "#forgot" }, "Forgot password"))));
+  page(form("Sign in", [field("Email", email), field("Password", pass)], "Sign in", "Signing in…", async () => { if (!email.value.trim() || !pass.value) throw new Error("Enter your email and password."); await signIn(email.value, pass.value); await inside(`Signed in as ${me().name}.`); },
+    el("div", {}, el("div.stack", {}, el("a.btn.second", { href: "#join" }, "Create an account")), el("div.quiet", {}, el("a.link", { href: "#forgot" }, "Forgot password")), el("p.hint", {}, "Accounts are for designers. If a designer asked you to scan yourself, ", el("a", { href: "scan.html" }, "enter your scan code"), " instead."))));
 }
-export function joinPage(code = "") {
+// The second step of joining and of changing a password: the six digits that were emailed.
+function codeStep(title, email, label, busy, done, again) {
+  const c = input("code", "text", { inputMode: "numeric", autocomplete: "one-time-code", maxLength: 9 }), said = el("p.hint", { role: "status" });
+  const more = el("button.link", { type: "button", onclick: async () => { more.disabled = true; try { await again(); said.textContent = "A new code is on its way. The old one no longer works."; } catch (e) { said.textContent = e.message; } more.disabled = false; } }, "Send another code");
+  page(form(title, [el("p", {}, `We sent a 6-digit code to ${email}. It works for 15 minutes. Check spam if you can't see it.`), field("Code", c), said], label, busy, async () => { const v = c.value.replace(/\D/g, ""); if (v.length !== 6) throw new Error("Enter the 6 digits from the email."); await done(v); }, el("div.quiet", {}, more)));
+  c.focus();
+}
+export function joinPage() {
   if (me()?.refresh) return go("#settings");
-  const c = input("code", "text", { value: code, autocomplete: "off", autocapitalize: "characters", spellcheck: false }), name = input("name", "text", { autocomplete: "organization", maxLength: 60, value: setting.get("designer") }), phone = input("phone", "tel", { autocomplete: "tel", placeholder: "0803 123 4567", value: setting.get("phone") }), email = input("email", "email", { autocomplete: "username" }), pass = input("pass", "password", { autocomplete: "new-password" });
-  page(form("Join Cutsheet", [field("Invite code", c), field("Your name or label", name), field("WhatsApp number", phone, "Shown to people only on styles you share. You can leave it empty."), field("Email", email, "Type it carefully. You sign in with it."), field("Password", pass, "At least 8 characters."),
+  const name = input("name", "text", { autocomplete: "organization", maxLength: 60, value: setting.get("designer") }), phone = input("phone", "tel", { autocomplete: "tel", placeholder: "0803 123 4567", value: setting.get("phone") }), email = input("email", "email", { autocomplete: "username" }), pass = input("pass", "password", { autocomplete: "new-password" });
+  page(form("Create an account", [field("Your name or label", name), field("WhatsApp number", phone, "Clients see it on the styles you share and when they scan. You can leave it empty."), field("Email", email, "Type it carefully. You sign in with it."), field("Password", pass, "At least 8 characters."),
     el("p.hint", {}, "Your clients, sizes and styles are saved to your account. Other designers can't see them. The person who runs Cutsheet looks after the server, so tell clients their sizes are kept there.")], "Create account", "Creating…", async () => {
-    if (!c.value.trim()) throw new Error("Enter your invite code."); await join({ code: c.value, name: name.value.trim(), phone: phoneOf(phone.value), email: email.value.trim(), password: pass.value }); await inside(`Welcome, ${me().name}.`); }, el("div.quiet", {}, el("a.link", { href: "#signin" }, "I already have an account"))));
+    const b = { name: name.value.trim(), phone: phoneOf(phone.value), email: email.value.trim(), password: pass.value }, hello = () => inside(`Welcome, ${me().name}.`);
+    if (await join(b)) codeStep("Check your email", b.email, "Finish", "Checking…", async (code) => { await join({ ...b, code }); await hello(); }, () => join(b)); else await hello(); }, el("div.quiet", {}, el("a.link", { href: "#signin" }, "I already have an account"))));
 }
 export function forgotPage() {
-  const email = input("email", "email", { autocomplete: "username" }), c = input("code", "text", { autocomplete: "off", autocapitalize: "characters", spellcheck: false }), pass = input("pass", "password", { autocomplete: "new-password" });
-  page(form("Set a new password", [el("p", {}, "Ask the person who invited you for a reset code. It works once, for 24 hours."), field("Email", email), field("Reset code", c), field("New password", pass, "At least 8 characters.")], "Save new password", "Saving…", async () => { await reset({ email: email.value.trim(), code: c.value, password: pass.value }); await inside("New password saved."); }, el("div.quiet", {}, el("a.link", { href: "#signin" }, "Back to sign in"))));
+  const email = input("email", "email", { autocomplete: "username" }), pass = input("pass", "password", { autocomplete: "new-password" }), c = input("code", "text", { autocomplete: "off", autocapitalize: "characters", spellcheck: false }), byHand = el("div", { hidden: true }, el("p", {}, "Cutsheet can't send emails yet. Ask the person who runs it for a reset code, then enter it here."), field("Reset code", c));
+  page(form("Set a new password", [field("Email", email), field("New password", pass, "At least 8 characters."), byHand], "Continue", "One moment…", async () => {
+    const b = { email: email.value.trim(), password: pass.value }, save = async (code) => { await reset({ ...b, code }); await inside("New password saved."); };
+    if (!b.email) throw new Error("Enter your email."); if (b.password.length < 8) throw new Error("Use a password of at least 8 characters.");
+    if (!byHand.hidden) { if (!c.value.trim()) throw new Error("Enter the reset code."); return save(c.value); }
+    if (await forgot(b.email)) codeStep("Check your email", b.email, "Save new password", "Saving…", save, () => forgot(b.email)); else byHand.hidden = false; }, el("div.quiet", {}, el("a.link", { href: "#signin" }, "Back to sign in"))));
 }
 export async function movePage() {
   const o = await unowned(), n = (k, a, b) => (k ? `${k} ${k === 1 ? a : b}` : ""), what = [n(o.jobs.length, "client", "clients"), n(o.styles.length, "style", "styles")].filter(Boolean).join(" and "); if (!me() || !what) return go("#clients");
@@ -31,12 +44,12 @@ export async function movePage() {
 export const statusText = () => (!me() ? "" : state.busy ? "Saving to your account…" : state.error ? `${state.left ? `${state.left} not backed up yet. ` : ""}${state.error}` : state.left ? `${state.left} waiting to back up.` : state.at ? "Everything is saved to your account." : "");
 
 export async function accountBox() {
-  const m = me(); if (!m) return el("div", {}, el("h2", {}, "Account"), el("p", {}, "Sign in to keep your clients and styles safe if this phone is lost, and to share styles on the feed."), el("div.stack", {}, el("a.btn", { href: "#signin" }, "Sign in"), el("a.btn.second", { href: "#join" }, "Join with an invite")));
+  const m = me(); if (!m) return el("div", {}, el("h2", {}, "Account"), el("p", {}, "Sign in to keep your clients and styles safe if this phone is lost, and to share styles on the feed."), el("div.stack", {}, el("a.btn", { href: "#signin" }, "Sign in"), el("a.btn.second", { href: "#join" }, "Create an account")));
   const o = await unowned().catch(() => ({ jobs: [], styles: [] })), name = input("name", "text", { value: m.name, maxLength: 60 }), phone = input("phone", "tel", { value: m.phone }), about = el("textarea", { id: "about", rows: 2, maxLength: 200, value: m.about || "" });
   const leave = async () => { if (m.refresh) await sync(); if ((await waiting()).length) { if (!out.dataset.sure) { out.dataset.sure = 1; out.textContent = "Sign out and lose unsaved changes"; toast("Some changes are not backed up yet. Connect to the internet first, or tap again to lose them."); return; } } await signOut(); await wipe(m.id); toast("Signed out."); go("#clients"); reload(); };
   const out = el("button.btn.second", { type: "button", onclick: leave }, "Sign out"), link = `${base()}#by-${m.handle}`, pass = input("gone", "password", { autocomplete: "current-password" });
   const tries = el("p", { role: "status" }), open = el("input", { type: "checkbox", id: "clients", checked: !!m.client_tries, onchange: async () => { const v = open.checked; open.disabled = true; try { await saveProfile({ client_tries: v }); toast(v ? "Clients can now try on your shared styles." : "Only you can use your try-ons."); } catch (e) { open.checked = !v; toast(e.message); } open.disabled = false; } });
-  if (m.refresh) triesLeft().then((n) => { tries.textContent = `${n} left. ${n ? "Each picture uses one." : "Ask the person who invited you for more."}`; }).catch(() => { tries.textContent = "The number left could not be loaded."; });
+  if (m.refresh) triesLeft().then((n) => { tries.textContent = `${n} left. ${n ? "Each picture uses one." : "Ask the person who runs Cutsheet for more."}`; }).catch(() => { tries.textContent = "The number left could not be loaded."; });
   return el("div", {}, el("h2", {}, m.name), el("p", {}, m.email), el("p.hint.sync", { role: "status" }, statusText()), m.refresh ? null : el("a.btn", { href: "#signin" }, "Sign in again"),
     o.jobs.length + o.styles.length ? el("p.risk", {}, "This browser also holds records from before you signed in. ", el("a", { href: "#move" }, "Add them to your account"), ".") : null,
     el("div.folds", {},
@@ -48,9 +61,8 @@ export async function accountBox() {
 }
 function adminBox() {
   const buyer = input("buyer", "email", { autocomplete: "off" }), many = input("many", "text", { inputMode: "numeric", value: "10" }), done = el("p.hint", { role: "status" });
-  const spot = el("div"), email = input("who", "email", { autocomplete: "off" }), got = el("div");
+  const email = input("who", "email", { autocomplete: "off" }), got = el("div");
   return el("div", {}, el("h2", {}, "Running Cutsheet"), el("div.folds", {},
-    el("details.fold", {}, el("summary", {}, el("span", {}, "Invite a designer"), el("b", {}, "Open")), form("", [el("p", {}, "Each invite makes one account.")], "Make an invite", "Making…", async () => { const link = `${base()}#join-${await invite()}`; spot.replaceChildren(el("p.code", {}, link), el("div.stack", {}, el("a.btn", { href: wa("", `Here is your invite to Cutsheet. Open it to make your account: ${link}`), target: "_blank", rel: "noopener" }, "Send on WhatsApp"), el("button.btn.second", { type: "button", onclick: () => copy(link, "Invite copied.") }, "Copy invite"))); }), spot),
     el("details.fold", {}, el("summary", {}, el("span", {}, "Add try-ons"), el("b", {}, "Open")), form("", [el("p", {}, "Use this after someone has paid you for more."), field("Their email", buyer), field("How many", many)], "Add try-ons", "Adding…", async () => { const k = Number(many.value); done.textContent = ""; if (!Number.isInteger(k) || k < 1 || k > 500) throw new Error("Enter a number from 1 to 500."); const now = await addTries(buyer.value, k); if (now == null) throw new Error("No account uses that email."); done.textContent = `Added ${k}. They now have ${now}.`; buyer.value = ""; }), done),
     el("details.fold", {}, el("summary", {}, el("span", {}, "Reset someone's password"), el("b", {}, "Open")), form("", [el("p", {}, "Make sure it is really them first, for example by calling the number you know. The code lets anyone into their account."), field("Their email", email)], "Make a reset code", "Making…", async () => { const c = await resetCode(email.value); if (!c) throw new Error("No account uses that email."); got.replaceChildren(el("p.code", {}, c), el("p.hint", {}, `They enter it at ${base()}#forgot within 24 hours.`)); }), got)),
     el("a.btn.second", { href: "#reports" }, "Reported styles"));

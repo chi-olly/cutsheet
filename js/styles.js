@@ -27,6 +27,9 @@ export const MEASURES = {
   rise: ["Crotch depth", "Seated on a flat chair, from the waist down to the seat"],
 };
 export const ORDER = Object.keys(MEASURES);
+// Sizes that can be read from a picture of the head down to mid-thigh. Anything else needs the whole body.
+export const UPPER = new Set(["neck", "shoulder", "bust", "underbust", "waist", "highhip", "hip", "bicep", "forearm", "wrist", "sleeve", "bustpoint", "shoulderwaist", "shoulderhip"]);
+export const halfBody = (measures) => measures.length > 0 && measures.every((k) => UPPER.has(k));
 
 export const FEATURES = {
   top: ["Top", { none: "No top", loose: "Loose", shaped: "Shaped", fitted: "Fitted", corset: "Corset or boned" }],
