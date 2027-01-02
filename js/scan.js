@@ -9,10 +9,19 @@ import { guide, moved, leanFrom } from "./pose.js";
 import { figure } from "./figure.js";
 
 let req = null, code = "", part = "full"; const app = $("#app"), stage = $("#stage"), video = $("#cam"), over = $("#over");
-const S = { height: null, name: "", stream: null, lean: null, leanAt: 0, shots: [], muted: setting.get("mute") === "1", stop: false, lock: null };
+const S = { height: null, name: "", stream: null, lean: null, leanAt: 0, typed: null, rounds: [], muted: setting.get("mute") === "1", stop: false, lock: null };
 const page = (...k) => { app.replaceChildren(...k.flat(9).filter(Boolean)); scrollTo(0, 0); const h = $("h1", app); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const median = (a) => { const s = a.filter(Number.isFinite).sort((p, q) => p - q), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
+
+// If a phone runs out of memory and closes the page, the person carries on from here instead of starting again.
+// Only their height, name and the sizes from a finished round are kept, never a picture or an outline.
+// It is removed when the scan is finished, and ignored after 30 minutes.
+const KEEP = 30 * 60e3, keep = () => setting.set("scan", JSON.stringify({ link: location.hash, at: Date.now(), part, height: S.height, name: S.name, typed: S.typed, rounds: S.rounds }));
+const forget = () => { try { localStorage.removeItem("cs.scan"); } catch { /* storage blocked */ } };
+function kept() {
+  try { const k = JSON.parse(setting.get("scan", "null")); if (!k) return null; if (!(Date.now() - k.at < KEEP)) { forget(); return null; } return k.link === location.hash && k.height >= 120 && k.height <= 220 && Array.isArray(k.rounds) && SHOWS[k.part] ? k : null; } catch { return null; }
+}
 
 let tracker, done = 0; // loaded early so the wait happens while the person reads
 const percent = () => `Getting the scanner ready, ${Math.min(99, Math.round(done * 100))}%`;
@@ -34,7 +43,9 @@ async function begin() {
     try { req = unpack(await openScan(v)); } catch (e) { return page(el("section.pad", {}, el("h1", {}, "Your scan could not be opened"), el("p", {}, e.message), el("button.btn", { type: "button", onclick: begin }, "Try again"))); }
     if (!req) return askCode("That code isn't right, or it has run out. Check it, or ask your designer for a new link."); code = v;
   }
-  part = partFor(req.measures); start();
+  part = partFor(req.measures);
+  const k = kept(); Object.assign(S, { height: k?.height ?? null, name: k?.name ?? "", typed: k?.typed ?? null, rounds: k?.rounds.slice(0, 2) ?? [] }); if (!S.rounds.length) return start();
+  part = k.part; if (S.rounds.length === 2) finish(); else prepare();
 }
 const hands = () => req.measures.some((k) => ["wrist", "forearm", "sleeve"].includes(k)), need = () => ({ part, hands: part !== "upper" || hands() });
 const SHOWS = { upper: "from your head to the middle of your thighs", lower: "from your shoulders to your feet", full: "from head to feet" }, feet = () => (part === "upper" ? "" : ", feet apart");
@@ -45,12 +56,14 @@ function start() {
   let cmOn = false; const ft = el("input", { id: "ft", inputMode: "numeric", placeholder: "5", "aria-label": "Feet" }), inn = el("input", { id: "in", inputMode: "decimal", placeholder: "6", "aria-label": "Inches" }), cm = el("input", { id: "cm", inputMode: "decimal", placeholder: "168", "aria-label": "Height in centimetres" });
   const fts = el("div.pair", {}, ft, el("span", {}, "ft"), inn, el("span", {}, "in")), cms = el("div.pair", { hidden: true }, cm, el("span", {}, "cm"));
   const swap = el("button.link", { type: "button", id: "hu", onclick: () => { cmOn = !cmOn; fts.hidden = cmOn; cms.hidden = !cmOn; swap.textContent = cmOn ? "Use feet and inches" : "Use centimetres"; } }, "Use centimetres");
+  if (S.typed) { [ft.value, inn.value, cm.value] = S.typed.boxes; if (S.typed.cm) swap.click(); }
   const name = el("input", { id: "name", autocomplete: "name", value: S.name });
   page(el("section.hero", {}, el("img", { src: "img/form.webp", alt: "" }), el("div.pad", {}, el("h1", {}, req.client ? `Hello ${req.client}` : "Get measured"), el("p", {}, `${req.designer || "Your designer"} needs your measurements${req.style ? ` for: ${req.style}` : ""}. It takes about three minutes.`))),
     el("form.pad", { onsubmit: (e) => { e.preventDefault();
       const h = cmOn ? parseFloat(cm.value) : (parseFloat(ft.value) || 0) * 30.48 + (parseFloat(inn.value) || 0) * 2.54;
       if (!(h >= 120 && h <= 220)) { err.textContent = "Enter your height without shoes, between 120 and 220 cm (4 ft to 7 ft 2 in)."; return; }
-      S.height = h; S.name = req.client || name.value.trim(); prepare(); } },
+      if (h !== S.height) S.rounds = []; // sizes are scaled from the height
+      S.height = h; S.name = req.client || name.value.trim(); S.typed = { cm: cmOn, boxes: [ft.value, inn.value, cm.value] }; keep(); prepare(); } },
       req.client ? null : [el("label", { htmlFor: "name" }, "Your name"), name],
       el("div.tall", {}, el("h2", {}, "How tall are you, without shoes?"), fts, cms, swap),
       el("details", {}, el("summary", {}, "I'm not sure"), el("p.hint", {}, "Every size depends on this, so measure it. Stand against a wall, mark the top of your head, then measure from the mark to the floor.")), err,
@@ -59,10 +72,10 @@ function start() {
 
 function prepare() {
   const err = el("p.err", { role: "alert" }), go = el("button.btn", { type: "button", onclick: () => camera(go, err) }, "Start the camera");
-  page(el("section.pad", {}, el("h1", {}, "Get ready"), el("p", {}, part === "full" ? "Your whole body is needed, from head to feet." : `Only your ${part} body is needed, ${SHOWS[part]}.${part === "lower" ? " Your face can stay out of the picture." : ""}`),
+  page(el("section.pad", {}, el("h1", {}, S.rounds.length ? "Two photos to go" : "Get ready"), S.rounds.length ? el("p", {}, "Your first two photos are measured and the sizes are saved on this phone. Two more will check them.") : null, el("p", {}, part === "full" ? "Your whole body is needed, from head to feet." : `Only your ${part} body is needed, ${SHOWS[part]}.${part === "lower" ? " Your face can stay out of the picture." : ""}`),
     el("ul.ready", {}, [["Fitted clothes", "no shoes, cap or headwrap"], ["Phone upright", part === "lower" ? "a little below your waist, facing you" : "at waist height, facing you"], part === "upper" ? [hands() ? "About 2 metres back" : "1 to 2 metres back", "bright room, plain wall"] : [part === "lower" ? "About 2 metres back" : "2 to 3 metres back", "bright room, plain wall"], ["Volume up", "a voice guides you"]].map(([a, b]) => el("li", {}, el("b", {}, a), el("span", {}, b)))),
     el("div.poses", {}, el("figure", {}, figure("front", [], undefined, part), el("figcaption", {}, "Front")), el("figure", {}, figure("side", [], undefined, part), el("figcaption", {}, "Side"))),
-    err, go, el("p.hint.loading", { role: "status" }, done === 1 ? "The scanner is ready." : percent()), el("div.quiet", {}, el("button.link", { type: "button", onclick: upload }, "Use two photos instead"), partFor(req.measures) !== "full" ? el("button.link", { type: "button", onclick: () => { part = part === "full" ? partFor(req.measures) : "full"; prepare(); } }, part !== "full" ? (part === "upper" ? "Scan full length, it's more exact" : "Scan full length instead") : `Scan ${partFor(req.measures)} body only`) : null, el("button.link", { type: "button", onclick: start }, "Back"))));
+    err, go, el("p.hint.loading", { role: "status" }, done === 1 ? "The scanner is ready." : percent()), el("div.quiet", {}, el("button.link", { type: "button", onclick: upload }, "Use two photos instead"), partFor(req.measures) !== "full" ? el("button.link", { type: "button", onclick: () => { part = part === "full" ? partFor(req.measures) : "full"; S.rounds = []; prepare(); } }, part !== "full" ? (part === "upper" ? "Scan full length, it's more exact" : "Scan full length instead") : `Scan ${partFor(req.measures)} body only`) : null, el("button.link", { type: "button", onclick: start }, "Back"))));
 }
 const upload = () => page(el("section.pad", {}, el("h1", {}, "Use two photos"), photos(), el("button.link", { type: "button", onclick: prepare }, "Back")));
 
@@ -81,7 +94,8 @@ function photos() {
         if (!g.ok) throw new Error(`The ${k} photo can't be measured. ${g.say}`);
         got[k] = [{ ...r, pitch: 0 }];
       }
-      S.shots = [got]; S.noLean = true; finish();
+      try { S.rounds = [work(got)]; } catch (e) { console.error(e); throw new Error("The photos could not be measured. Check the light and your clothing, and make sure you are in view."); }
+      finish();
     } catch (e) { err.textContent = e.name === "EncodingError" ? "That photo could not be opened. Use a JPEG or PNG." : e.message; b.disabled = false; b.textContent = "Measure from photos"; }
   } }, "Measure from photos");
   return el("div", {}, el("p.hint", {}, `Ask someone to hold the phone upright at your waist height, 2 to 3 metres away. Use the same two poses, ${SHOWS[part]}.`), file("front", "Front photo"), file("side", "Side photo"), err, b);
@@ -111,7 +125,7 @@ async function camera(btn, err) {
   addEventListener("deviceorientation", onLean);
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error(), { name: "Insecure" });
-    S.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } } });
+    S.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 360 } } });
   } catch (e) {
     btn.disabled = false; err.textContent = { NotAllowedError: "The camera is blocked. Allow camera access for this site in your browser settings, then try again.", NotFoundError: "No camera was found on this device.", NotReadableError: "Another app is using the camera. Close it and try again.", Insecure: "This browser can't open the camera here. Open the link in Chrome or Safari, not inside another app." }[e.name] || "The camera did not start. Close other apps and try again."; return;
   }
@@ -121,25 +135,27 @@ async function camera(btn, err) {
   video.srcObject = S.stream; await video.play(); await t.loadTracker("VIDEO");
   stage.hidden = false; document.body.classList.add("live"); over.width = video.videoWidth; over.height = video.videoHeight;
   try { S.lock = await navigator.wakeLock?.request("screen"); } catch { /* optional */ }
-  S.shots = [{}, {}]; S.noLean = false;
-  const plan = [[0, "front"], [0, "side"], [1, "front"], [1, "side"]];
+  const plan = ["front", "side", "front", "side"], from = S.rounds.length * 2; let shot = {};
   try {
-    for (let i = 0; i < plan.length; i++) {
-      const [round, pose] = plan[i]; $("#step").textContent = `Photo ${i + 1} of 4`; $("#pose").replaceChildren(figure(pose, [], undefined, part));
-      speak(i === 0 ? `Stand facing the phone. Arms out from your sides${feet()}.` : pose === "side" ? "Now turn sideways, and stretch both arms straight out in front." : `Once more, to check. Face the phone, arms out${feet()}.`, true); await wait(i ? 2600 : 1800);
-      const got = await take(t, pose); if (!got) return; S.shots[round][pose] = got; beep(1320, 0.25);
+    for (let i = from; i < plan.length; i++) {
+      const pose = plan[i]; $("#step").textContent = `Photo ${i + 1} of 4`; $("#pose").replaceChildren(figure(pose, [], undefined, part));
+      speak(i === from ? `Stand facing the phone. Arms out from your sides${feet()}.` : pose === "side" ? "Now turn sideways, and stretch both arms straight out in front." : `Once more, to check. Face the phone, arms out${feet()}.`, true); await wait(i > from ? 2600 : 1800);
+      const got = await take(t, pose); if (!got) return; shot[pose] = got; beep(1320, 0.25);
+      if (pose === "side") { await wait(60); S.rounds.push(work(shot)); shot = {}; keep(); } // the outlines are dropped here, before the next photos
     }
     speak("All done. You can come back to the phone.", true); halt(false); finish();
   } catch (e) { console.error(e); halt(); btn.disabled = false; btn.textContent = "Start the camera"; err.textContent = "The scan stopped unexpectedly. Try again, or use two photos instead."; }
 }
 
+// Following the pose ten times a second is plenty, and leaves a slow phone room for everything else.
+const PACE = 100;
 const frame = () => new Promise((r) => (video.requestVideoFrameCallback ? Promise.race([new Promise((q) => video.requestVideoFrameCallback(q)), wait(250)]).then(r) : requestAnimationFrame(r)));
 
 // Waits for a good, still pose, counts down, then keeps three frames.
 async function take(t, pose) {
   let prev = null, goodSince = 0, shown = 0, low = 0, easy = false, bad = 0; const began = performance.now(); // easy: after 5 seconds of arms a little low, take what the person can do
-  for (;;) {
-    await frame(); if (S.stop) return null;
+  for (let next = 0; ;) {
+    await wait(Math.max(0, next - performance.now())); await frame(); if (S.stop) return null; next = performance.now() + PACE;
     const now = performance.now(), r = t.trackVideo(video, now, false), g = guide(pose, r, lean(), { ...need(), easy }), still = moved(prev, r, part === "upper") < 0.09, good = g.ok && still;
     if (!good && goodSince && !(bad && now - bad > 450)) { bad ||= now; continue; } // a blip in the tracking does not restart the countdown
     bad = 0; prev = r;
@@ -172,17 +188,15 @@ $("#mute").onclick = () => { S.muted = !S.muted; setting.set("mute", S.muted ? "
 document.addEventListener("visibilitychange", () => { if (document.hidden && !stage.hidden) { halt(); prepare(); } });
 
 // ---------- results ----------
+// Turns one front and side pair into sizes.
+function work(shot) {
+  const runs = shot.front.map((f, i) => { const s = shot.side[i % shot.side.length], m = measure(f, s, S.height, req.cut, f.pitch, s.pitch, part); if (!f.sensed || !s.sensed) m.warn.push("lean"); return m; });
+  const count = {}; runs.forEach((r) => r.warn.forEach((w) => (count[w] = (count[w] || 0) + 1)));
+  return { values: Object.fromEntries(ORDER.map((k) => [k, median(runs.map((r) => r.values[k] ?? NaN))])), warn: Object.keys(count).filter((w) => count[w] * 2 > runs.length) };
+}
 async function finish() {
   page(el("section.pad", {}, el("h1", {}, "Working out your measurements"), el("p", {}, "This takes a few seconds."))); await wait(60);
-  const warn = new Set(), rounds = [];
-  try {
-    for (const shot of S.shots) {
-      const runs = shot.front.map((f, i) => { const s = shot.side[i % shot.side.length], m = measure(f, s, S.height, req.cut, f.pitch, s.pitch, part); if (S.noLean || !f.sensed || !s.sensed) m.warn.push("lean"); return m; });
-      const count = {}; runs.forEach((r) => r.warn.forEach((w) => (count[w] = (count[w] || 0) + 1))); for (const w in count) if (count[w] * 2 > runs.length) warn.add(w);
-      rounds.push(Object.fromEntries(ORDER.map((k) => [k, median(runs.map((r) => r.values[k] ?? NaN))]))); await wait(0);
-    }
-  } catch (e) { console.error(e); S.shots = []; return page(el("section.pad", {}, el("h1", {}, "The photos could not be measured"), el("p", {}, "Check the light and your clothing, and make sure you are in view."), el("button.btn", { type: "button", onclick: prepare }, "Scan again"))); }
-  S.shots = []; // photos and outlines are dropped here
+  const warn = new Set(S.rounds.flatMap((r) => r.warn)), rounds = S.rounds.map((r) => r.values); S.rounds = []; forget();
   if (rounds.length < 2) warn.add("once");
   const values = {}, spread = {};
   for (const k of ORDER) { const v = rounds.map((r) => r[k]).filter((x) => x != null); values[k] = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; spread[k] = v.length === 2 ? Math.abs(v[0] - v[1]) : null; }

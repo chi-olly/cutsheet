@@ -21,6 +21,7 @@ export class View {
     const { w, h, mask, mw, mh, lm } = track;
     Object.assign(this, { mask, mw, mh, headless: !!track.headless });
     const f = Math.max(w, h) / 2 / Math.tan((CAL.fov * Math.PI) / 360), t = (pitch * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    this.half = mask instanceof Uint8ClampedArray ? 127.5 : 0.5; // outlines are bytes on phones, fractions in the tools
     this.sx = w / mw; this.sy = h / mh; this.cx = w / 2; this.cy = h / 2;
     this.k = (y) => 1 / (c + (s * (y - h / 2)) / f);                        // sideways stretch at picture row y
     this.up = (y) => (c * (y - h / 2) - s * f) * this.k(y);                 // straightened row
@@ -32,11 +33,11 @@ export class View {
   }
   // Runs of body along mask row r, with sub-pixel ends.
   row(r) {
-    const { mask, mw } = this, o = r * mw, out = []; let start = -1;
+    const { mask, mw, half } = this, least = half / 500, o = r * mw, out = []; let start = -1;
     for (let x = 0; x <= mw; x++) {
-      const on = x < mw && mask[o + x] >= 0.5;
-      if (on && start < 0) { const a = x ? mask[o + x - 1] : 0, b = mask[o + x]; start = x - (b - 0.5) / Math.max(b - a, 1e-3) + 0.5; }
-      if (!on && start >= 0) { const a = mask[o + x - 1], b = x < mw ? mask[o + x] : 0; out.push([start, x - 1 + (a - 0.5) / Math.max(a - b, 1e-3) + 0.5]); start = -1; }
+      const on = x < mw && mask[o + x] >= half;
+      if (on && start < 0) { const a = x ? mask[o + x - 1] : 0, b = mask[o + x]; start = x - (b - half) / Math.max(b - a, least) + 0.5; }
+      if (!on && start >= 0) { const a = mask[o + x - 1], b = x < mw ? mask[o + x] : 0; out.push([start, x - 1 + (a - half) / Math.max(a - b, least) + 0.5]); start = -1; }
     }
     return out;
   }

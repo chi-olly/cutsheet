@@ -4,6 +4,7 @@ import { guide, leanFrom } from "../js/pose.js";
 import { partFor, suggest, measuresFor, FEATURES, BLANK, MEASURES, easeFor } from "../js/styles.js";
 import { requestLink, readRequest, resultLink, readResult, normalPhone, codeLink, codeIn, packResult, unpackResult, unpack } from "../js/link.js";
 import { check, SIM_ERROR } from "../js/confidence.js";
+import { View } from "../js/measure.js";
 let n = 0; const t = (name, f) => { f(); n++; console.log("ok", name); };
 const lm = (o = {}) => { const p = Array.from({ length: 33 }, () => ({ x: 270, y: 200, v: 1 })); const s = (i, x, y) => (p[i] = { x, y, v: 1 }); s(2, 280, 130); s(5, 260, 130); s(11, 320, 220); s(12, 220, 220); s(13, 370, 290); s(14, 170, 290); s(15, 410, 340); s(16, 130, 340); s(23, 300, 400); s(24, 240, 400); s(25, 315, 550); s(26, 225, 550); for (const [i, x] of [[27, 325], [28, 215], [29, 325], [30, 215], [31, 328], [32, 212]]) s(i, x, i < 29 ? 700 : 720); for (const k in o) p[k] = { v: 1, ...p[k], ...o[k] }; return { lm: p, w: 540, h: 960 }; };
 const side = (o = {}) => lm({ 11: { x: 272, y: 220 }, 12: { x: 268, y: 220 }, 13: { x: 350, y: 225 }, 14: { x: 348, y: 228 }, 15: { x: 430, y: 225 }, 16: { x: 428, y: 230 }, 23: { x: 272 }, 24: { x: 268 }, 25: { x: 270 }, 26: { x: 270 }, 27: { x: 270 }, 28: { x: 275 }, 29: { x: 262 }, 30: { x: 266 }, 31: { x: 290 }, 32: { x: 294 }, ...o });
@@ -43,4 +44,9 @@ t("lower-body poses need no head", () => { const p = { part: "lower" }, gone = {
 t("slightly low arms pass only when made easy", () => { const s = side({ 13: { x: 350, y: 268 }, 14: { x: 348, y: 270 } }); assert.equal(guide("side", s).id, "reach"); assert.ok(guide("side", s, null, { easy: true }).ok); });
 t("half-body sizes are trusted less", () => { assert.ok(check("hip", 100, 0.3, [], "regular").ok); assert.ok(!check("hip", 100, 0.3, ["upper"], "regular").ok); assert.ok(check("waist", 80, 0.3, ["upper"], "loose").ok); assert.ok(!check("bust", 90, 0.3, ["upper"], "loose").ok); });
 t("sharing sizes is only marked when the client agreed", () => { const r = { id: "abcdef", client: "A", style: "x", cut: "w", measures: ["waist"], features: BLANK, height: 170, time: 1, warn: [], values: { waist: 80 } }; assert.equal(unpackResult(packResult(r)).agreed, false); assert.equal(unpackResult(packResult({ ...r, agreed: true })).agreed, true); assert.equal(unpack({}).ask, false); assert.equal(unpack({ k: true }).ask, true); });
+t("outlines kept as bytes give the same edges as fractions", () => {
+  const f = Float32Array.from([0, 0.2, 0.8, 1, 1, 0.6, 0.1, 0]), b = Uint8ClampedArray.from(f, (v) => v * 255), points = Array.from({ length: 33 }, () => ({ x: 4, y: 0, v: 1 }));
+  const [[p, q]] = new View({ w: 8, h: 1, mw: 8, mh: 1, mask: f, lm: points }).row(0), [[r, s]] = new View({ w: 8, h: 1, mw: 8, mh: 1, mask: b, lm: points }).row(0);
+  assert.ok(Math.abs(p - r) < 0.01 && Math.abs(q - s) < 0.01 && q > p);
+});
 console.log(n, "passed");

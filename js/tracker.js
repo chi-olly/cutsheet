@@ -31,25 +31,29 @@ async function setMode(m) {
   if (m !== mode) { await landmarker.setOptions({ runningMode: m }); mode = m; }
 }
 
-// Returns {w, h, lm, mask()} in picture pixels, or null when nobody is visible.
-// mask() is only worth calling on frames that will be measured.
+// Returns {w, h, lm, mask} in picture pixels, or null when nobody is visible.
+// The outline is copied only when wantMask is set, and kept as one byte per pixel (0 to 255), because phones with
+// 2 GB of memory can close the page when several full-size outlines are held at once.
 function convert(result, w, h, wantMask) {
   const p = result.landmarks?.[0];
-  if (!p) { result.close?.(); return null; }
+  if (!p) return null;
   const lm = p.map((q) => ({ x: q.x * w, y: q.y * h, v: q.visibility ?? 1 }));
   let mask = null, mw = 0, mh = 0;
   const m = result.segmentationMasks?.[0];
-  if (wantMask && m) { mw = m.width; mh = m.height; mask = Float32Array.from(m.getAsFloat32Array()); }
-  result.close?.();
+  if (wantMask && m) { mw = m.width; mh = m.height; const a = m.getAsFloat32Array(); mask = new Uint8ClampedArray(a.length); for (let i = 0; i < a.length; i++) mask[i] = a[i] * 255; }
   return { w, h, lm, mask, mw, mh };
 }
 
+// While the person is getting into position the result is read in a callback, which skips copying the outline.
+// With the graphics chip the outline comes back empty there, so frames that will be measured use the copying call.
 export function trackVideo(video, now, wantMask) {
-  lastTime = Math.max(lastTime + 1, Math.round(now));
-  return convert(landmarker.detectForVideo(video, lastTime), video.videoWidth, video.videoHeight, wantMask);
+  lastTime = Math.max(lastTime + 1, Math.round(now)); const w = video.videoWidth, h = video.videoHeight; let out = null;
+  if (wantMask) { const r = landmarker.detectForVideo(video, lastTime); try { out = convert(r, w, h, true); } finally { r.close?.(); } }
+  else landmarker.detectForVideo(video, lastTime, (r) => { out = convert(r, w, h, false); });
+  return out;
 }
 
 export async function trackImage(source, w, h) {
   await setMode("IMAGE");
-  return convert(landmarker.detect(source), w, h, true);
+  const r = landmarker.detect(source); try { return convert(r, w, h, true); } finally { r.close?.(); }
 }

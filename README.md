@@ -6,6 +6,8 @@ It is a plain website with no build step. It works without an account, keeping r
 
 Scan photos are measured on the client's phone and then discarded.
 
+If the page closes during a scan, the client's height, name and the sizes from a finished pair of photos wait on their phone, so they can carry on by opening the same link within 30 minutes. Pictures and outlines are never saved. What was kept is removed when the scan finishes, or the next time a scan link is opened after the 30 minutes.
+
 When the designer has an account, the scan link is a short code. The request waits on the server under that code for 60 days, and the client's sizes come back the same way and are cleared from there once the designer's own record is saved. Without an account, requests and results travel inside the links themselves, in the part after `#`, which browsers do not send to the host. Those links are long, and chat apps can cut them off.
 
 The style decides how much of the client is scanned. A shirt needs the head to mid-thigh. Trousers or a skirt alone need the shoulders to the feet, with the face out of the picture if they like. Anything with both needs head to feet. `measuresFor` and `partFor` in `js/styles.js` decide this.
@@ -61,6 +63,8 @@ Designers add styles with a picture to the rail, then see one on a person's phot
 The shoulder reference is set 2.5 cm outside each generated shoulder joint to approximate the shoulder bone a tailor uses. That is an assumption; check it with a tape.
 
 Upper-body scans, 30 generated bodies the calibration never saw: waist 1.8, chest 3.3, hip 2.5, sleeve 1.2, shoulder 1.3, neck 0.7. Lower-body scans, 29 bodies: waist 1.2, hip 1.2, thigh 1.2, inside leg 0.9, waist to floor 1.2. The pictures were the same ones with the rest of the body hidden, not photos taken closer.
+
+The camera runs at 640 by 360 so that phones with 2 GB of memory can cope. On 48 generated bodies the calibration never saw, drawn at 1280 by 720 and shrunk to 640 by 360, average gaps stayed within 0.3 cm of the full-size ones for every measurement. This has not been checked on real people.
 
 ## Files
 
